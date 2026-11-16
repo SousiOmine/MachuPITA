@@ -11,7 +11,7 @@ import type {
 } from "@earendil-works/pi-ai";
 import { amazonBedrockProvider } from "@earendil-works/pi-ai/providers/amazon-bedrock";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
-import { azureOpenAIResponsesProvider } from "@earendil-works/pi-ai/providers/azure-openai-responses";
+import { azureProvider } from "@earendil-works/pi-ai/providers/azure";
 import { deepseekProvider } from "@earendil-works/pi-ai/providers/deepseek";
 import { githubCopilotProvider } from "@earendil-works/pi-ai/providers/github-copilot";
 import { googleProvider } from "@earendil-works/pi-ai/providers/google";
@@ -40,7 +40,7 @@ const PROVIDER_FACTORIES: (() => Provider)[] = [
   groqProvider,
   deepseekProvider,
   deepinfraProvider,
-  azureOpenAIResponsesProvider,
+  azureProvider,
   amazonBedrockProvider,
   openaiCodexProvider,
   githubCopilotProvider,
