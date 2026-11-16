@@ -1,4 +1,10 @@
-import { PDFDict, PDFDocument, PDFName, PDFRef, rgb } from "@cantoo/pdf-lib";
+import {
+  PDFDict,
+  PDFDocument,
+  PDFName,
+  type PDFRef,
+  rgb,
+} from "@cantoo/pdf-lib";
 import * as fontkitModule from "fontkit";
 import { join } from "@std/path";
 import { PROJECT_ROOT } from "../settings.ts";
