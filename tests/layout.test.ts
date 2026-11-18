@@ -300,3 +300,33 @@ Deno.test("analyzePage は日本語の折り返し行を空白なしで連結す
   assertEquals(layout.blocks.length, 1);
   assertEquals(layout.blocks[0].originalText, "これは日本語の文章です。");
 });
+
+Deno.test("buildLines は分離したアクセント記号を合成文字に直す", () => {
+  const lines = buildLines([
+    item("Alku, P., B¨", 72, 700),
+    item("ackstr¨", 72 + 57, 700),
+    item("om, T.", 72 + 79, 700),
+  ]);
+  assertEquals(lines.length, 1);
+  assertEquals(lines[0].text, "Alku, P., Bäckström, T.");
+});
+
+Deno.test("buildLines はアクセント記号を後続する母音に付ける", () => {
+  const lines = buildLines([
+    item("Schr¨", 72, 700),
+    item("oder", 72 + 24, 700),
+    item("Calzada and Socor´", 72, 685),
+    item("ıa", 72 + 84, 685),
+  ]);
+  assertEquals(lines[0].text, "Schröder");
+  assertEquals(lines[1].text, "Calzada and Socoría");
+});
+
+Deno.test("buildLines は句読点の前に空白を入れない", () => {
+  const lines = buildLines([
+    item("Calzada and Socor´", 72, 700),
+    item("o", 72 + 84, 700),
+    item(", J.", 72 + 93, 700),
+  ]);
+  assertEquals(lines[0].text, "Calzada and Socoró, J.");
+});

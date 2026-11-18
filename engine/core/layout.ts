@@ -182,7 +182,11 @@ function buildLineBox(items: TextItemBox[], cells?: LineBox[]): LineBox {
     const it = items[i];
     if (i > 0) {
       const prev = items[i - 1];
-      if (it.x - runningEnd > Math.max(1, prev.fontSize * 0.22)) {
+      // 句読点の前には空白を入れない(アクセント記号の分離で隙間が広がるため)
+      if (
+        it.x - runningEnd > Math.max(1, prev.fontSize * 0.22) &&
+        !/^[.,;:!?)\],、。，．]/.test(it.str)
+      ) {
         text += " ";
       }
     }
@@ -261,8 +265,36 @@ function assembleLine(items: TextItemBox[]): LineBox {
   return cells.length > 1 ? { ...line, cells } : line;
 }
 
+/** TeX 系の埋め込みフォントは分離したアクセント記号を持つ。抽出すると
+ * 「B¨ackstr¨om」のように母音の直前に現れるため、合成文字に直す。 */
+const SPACING_ACCENT_MARKS: Record<string, string> = {
+  "\u00A8": "\u0308", // ¨ DIAERESIS
+  "\u00B4": "\u0301", // ´ ACUTE ACCENT
+  "\u02C6": "\u0302", // ˆ MODIFIER LETTER CIRCUMFLEX ACCENT
+  "\u02DC": "\u0303", // ˜ SMALL TILDE
+  "\u00B8": "\u0327", // ¸ CEDILLA
+  "\u02C7": "\u030C", // ˇ CARON
+  "\u02D8": "\u0306", // ˘ BREVE
+  "\u02D9": "\u0307", // ˙ DOT ABOVE
+  "\u00AF": "\u0304", // ¯ MACRON
+  "\u02DA": "\u030A", // ˚ RING ABOVE
+};
+
+const SPACING_ACCENT_PATTERN =
+  /([\u00A8\u00B4\u02C6\u02DC\u00B8\u02C7\u02D8\u02D9\u00AF\u02DA])([A-Za-z\u0131])/g;
+
+function composeSpacingAccents(text: string): string {
+  return text.replace(
+    SPACING_ACCENT_PATTERN,
+    (_all, mark: string, letter: string) => {
+      const base = letter === "\u0131" ? "i" : letter;
+      return (base + SPACING_ACCENT_MARKS[mark]).normalize("NFC");
+    },
+  );
+}
+
 function normalizeLineText(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
+  return composeSpacingAccents(text.replace(/\s+/g, " ").trim());
 }
 
 interface ColumnRegion {
