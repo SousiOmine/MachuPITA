@@ -59,6 +59,13 @@ Deno.test("parseTranslationResponse tolerates fences, chatter and attributes", (
   }
 });
 
+Deno.test("parseTranslationResponse は訳文に紛れ込んだタグを除く", () => {
+  const raw = "<translated>信頼性#<target>信頼性の低い評価者</translated>";
+  assertEquals(parseTranslationResponse(raw), "信頼性 信頼性の低い評価者");
+  const nested = "<translated>訳文<target>原文</target>の続き</translated>";
+  assertEquals(parseTranslationResponse(nested), "訳文 原文 の続き");
+});
+
 Deno.test("parseTranslationResponse rejects responses without a usable block", () => {
   for (
     const raw of [

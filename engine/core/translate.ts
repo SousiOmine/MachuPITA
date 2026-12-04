@@ -144,9 +144,18 @@ const TRANSLATED_BLOCK = /<translated\b[^>]*>([\s\S]*?)<\/translated\s*>/gi;
  * 前置きやマークダウン fences が混在していても最初の非空 <translated> ブロックを採用し、
  * ブロックがなければ例外を投げる(呼び出し側がリトライする)。
  */
+/** 訳文に紛れ込んだプロンプト側のタグを取り除く。 */
+export function stripPromptTags(text: string): string {
+  return text
+    .replace(/#?\s*<\/?target\b[^>]*>\s*/gi, " ")
+    .replace(/<\/?translated\b[^>]*>\s*/gi, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
 export function parseTranslationResponse(raw: string): string {
   for (const match of raw.matchAll(TRANSLATED_BLOCK)) {
-    const translation = match[1].trim();
+    const translation = stripPromptTags(match[1]);
     if (translation.length > 0) return translation;
   }
   throw new Error("response has no <translated> block");
