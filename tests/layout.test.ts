@@ -84,6 +84,23 @@ Deno.test("groupParagraphs splits on large vertical gaps", () => {
   assertEquals(groups.length, 2);
 });
 
+Deno.test("groupParagraphs は図の目盛り文字が混ざっても本文を段落にまとめる", () => {
+  // 図の目盛りは行数が多く行間も狭い。全行の中央値で行間を決めると本文の
+  // 行間より小さくなり、本文が1行ずつに分割される。
+  const body = Array.from(
+    { length: 3 },
+    (_, i) =>
+      line("body text line of the column", 72, 700 - i * 13.5, 10.5, 0.4),
+  );
+  const ticks = Array.from(
+    { length: 10 },
+    (_, i) => line("7", 329, 660 - i * 9, 8.2, 0.6),
+  );
+  const groups = groupParagraphs([...body, ...ticks], 1);
+  const bodyGroup = groups.find((g) => g[0].fontSize === 10.5);
+  assertEquals(bodyGroup?.length, 3);
+});
+
 Deno.test("detectColumns finds two columns when a wide gap exists", () => {
   const left = [1, 2, 3, 4].map((i) =>
     line(`left col line number ${i}`, 60, 700 - i * 15, 10)

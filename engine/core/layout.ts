@@ -362,15 +362,53 @@ export function detectColumns(
   ];
 }
 
+/**
+ * 段の本文サイズを推定する。文字数の合計が最も多いサイズを本文とみなす。
+ * 図の目盛り数字や注記は行数が多くても文字数は少ないため、行数の中央値より
+ * 安定する。
+ */
+function bodyFontSize(ordered: LineBox[]): number {
+  const weights = new Map<number, number>();
+  for (const line of ordered) {
+    const key = Math.round(line.fontSize * 2) / 2;
+    weights.set(key, (weights.get(key) ?? 0) + line.text.length);
+  }
+  let bodySize = 0;
+  let heaviest = -1;
+  for (const [size, weight] of weights) {
+    if (weight > heaviest) {
+      heaviest = weight;
+      bodySize = size;
+    }
+  }
+  return bodySize;
+}
+
 /** 同一段内の行間(ベースライン間隔)の代表値を推定する。 */
 function typicalLineGap(ordered: LineBox[]): number | undefined {
-  const gaps: number[] = [];
-  for (let i = 1; i < ordered.length; i++) {
-    const delta = ordered[i - 1].baselineY - ordered[i].baselineY;
-    const fs = Math.max(ordered[i - 1].fontSize, ordered[i].fontSize);
-    // 段落間・見出し前後などの大きい間隔は行間の推定から除く
-    if (delta > 0 && delta <= fs * 1.85) gaps.push(delta);
-  }
+  const bodySize = bodyFontSize(ordered);
+  const isBody = (fs: number) => fs >= bodySize * 0.9;
+  const collect = (bodyOnly: boolean): number[] => {
+    const gaps: number[] = [];
+    for (let i = 1; i < ordered.length; i++) {
+      const prev = ordered[i - 1];
+      const line = ordered[i];
+      const delta = prev.baselineY - line.baselineY;
+      const fs = Math.max(prev.fontSize, line.fontSize);
+      // 段落間・見出し前後などの大きい間隔は行間の推定から除く
+      if (delta <= 0 || delta > fs * 1.85) continue;
+      // 図の目盛りや注記の小さい文字が混ざると中央値が小さくなり、本文の
+      // 段落が1行ずつに分割される。本文サイズの行だけで推定する。
+      if (bodyOnly && !(isBody(prev.fontSize) && isBody(line.fontSize))) {
+        continue;
+      }
+      gaps.push(delta);
+    }
+    return gaps;
+  };
+  // 本文サイズの行がほとんど無い段では、サイズで絞らずに全行から推定する
+  let gaps = bodySize > 0 ? collect(true) : [];
+  if (gaps.length < 2) gaps = collect(false);
   if (gaps.length === 0) return undefined;
   gaps.sort((a, b) => a - b);
   return gaps[Math.floor(gaps.length / 2)];
