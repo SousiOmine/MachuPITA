@@ -286,6 +286,46 @@ Deno.test("translateBlocks falls back to original on persistent failure", async 
   assertEquals(blocks[0].warnings?.[0].includes("LLM exploded"), true);
 });
 
+Deno.test("translateBlocks: ページをまたぐ段落は1回のリクエストで訳して配分する", async () => {
+  const head = {
+    ...makeBlock(
+      "b1",
+      "Mori and Kikuchi (2020) defined screams as vocal affect bursts that occur spontaneously (not",
+    ),
+    page: 4,
+  };
+  const tail = {
+    ...makeBlock(
+      "b2",
+      "deliberately), and not fully conventionalized like dictionary words.",
+    ),
+    page: 5,
+  };
+  class TwoPartTranslator implements Translator {
+    calls = 0;
+    async translate(_text: string): Promise<string> {
+      this.calls++;
+      return "モリらは悲鳴を音声バーストと定義した（意図的ではなく）、慣習化されていない。";
+    }
+    usage() {
+      return { input: 0, output: 0, total: 0, costTotal: 0 };
+    }
+  }
+  const translator = new TwoPartTranslator();
+  await translateBlocks(
+    [head, tail],
+    translator,
+    { concurrency: 1 },
+    new AbortController().signal,
+  );
+  assertEquals(translator.calls, 1);
+  assertEquals(head.status, "translated");
+  assertEquals(tail.status, "translated");
+  assert(head.translation!.length > 0);
+  assert(tail.translation!.length > 0);
+  assertFalse(head.translation!.includes("慣習化"));
+});
+
 Deno.test("isAuthError: 401/403 と invalid_api_key を認証エラーとみなす", () => {
   assert(isAuthError(new Error('401: {"code":"invalid_api_key"}')));
   assert(isAuthError(new Error("403: forbidden")));

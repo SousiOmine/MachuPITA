@@ -8,6 +8,11 @@ import type {
 import type { Block, TokenUsageTotals } from "./types.ts";
 import { protectPlaceholders, restorePlaceholders } from "./classify.ts";
 import {
+  buildTranslationChains,
+  mergeChainText,
+  splitChainTranslation,
+} from "./chain.ts";
+import {
   extractGlossary,
   formatGlossary,
   type GlossaryCall,
@@ -391,6 +396,22 @@ export function looksUntranslated(
   return countJapanese(translation) < 4;
 }
 
+/** 文末記号で終わる原文の訳文が、途中で切れていないかを判定する。 */
+export function looksTruncated(
+  source: string,
+  translation: string,
+  kind: string,
+): boolean {
+  if (kind !== "body") return false;
+  const s = source.trim();
+  const t = translation.trim();
+  // 短い見出し・セルは対象外(訳文が体言止めになることがある)
+  if (s.length < 80 || t === "") return false;
+  if (!/[.!?]["'”’)\]]?$/.test(s)) return false;
+  // 欧文のピリオド(参考文献の末尾など)も文末として扱う
+  return !/[。．.！？!?」』）)]["'”’\]]?$/.test(t);
+}
+
 /**
  * 翻訳対象ブロックを 1 段落 1 リクエストで翻訳する。
  * プレースホルダ欠落・空応答・例外はリトライし、最終的に失敗した段落は
@@ -412,13 +433,16 @@ export async function translateBlocks(
     block.protectedTokens = p.tokens;
   }
 
+  // ページをまたいで続く段落は1回のリクエストでまとめて翻訳し、
+  // 訳文を原文の長さの比で各ページへ配分する。
+  const chains = buildTranslationChains(pending);
   let nextIndex = 0;
   async function worker(): Promise<void> {
     while (true) {
       const index = nextIndex++;
-      if (index >= pending.length) return;
-      await translateBlock(
-        pending[index],
+      if (index >= chains.length) return;
+      await translateChain(
+        chains[index],
         translator,
         signal,
         progress,
@@ -430,10 +454,76 @@ export async function translateBlocks(
     }
   }
   const workers = Array.from(
-    { length: Math.max(1, Math.min(options.concurrency, pending.length)) },
+    { length: Math.max(1, Math.min(options.concurrency, chains.length)) },
     () => worker(),
   );
   await Promise.all(workers);
+}
+
+/**
+ * 1つの鎖(1〜複数ブロック)を翻訳し、各ブロックへ訳文を配分する。
+ * ブロックが2つ以上のときは、まとめた訳文を文の切れ目で2つに分ける。
+ */
+async function translateChain(
+  chain: Block[],
+  translator: Translator,
+  signal: AbortSignal,
+  progress: TranslateProgress,
+  maxAttempts: number,
+  retryDelayMs: number,
+  options: TranslateJobOptions,
+): Promise<void> {
+  if (chain.length === 1) {
+    await translateBlock(
+      chain[0],
+      translator,
+      signal,
+      progress,
+      maxAttempts,
+      retryDelayMs,
+      options,
+    );
+    return;
+  }
+  const head = chain[0];
+  const unit: Block = {
+    ...head,
+    originalText: mergeChainText(chain),
+    text: chain.map((b) => b.text).join(" "),
+    protectedTokens: chain.flatMap((b) => b.protectedTokens ?? []),
+    translation: undefined,
+    warnings: undefined,
+    status: "pending",
+  };
+  // 進捗は鎖の各ブロックについて報告するため、ここでは渡さない
+  await translateBlock(
+    unit,
+    translator,
+    signal,
+    { onUsage: progress.onUsage },
+    maxAttempts,
+    retryDelayMs,
+    options,
+  );
+  if (unit.status === "translated" && unit.translation) {
+    const total = chain.reduce((n, b) => n + b.originalText.length, 0);
+    const ratio = total > 0
+      ? head.originalText.length / total
+      : 1 / chain.length;
+    const [first, second] = splitChainTranslation(unit.translation, ratio);
+    chain[0].translation = first;
+    chain[0].status = "translated";
+    chain[1].translation = second;
+    chain[1].status = "translated";
+  } else {
+    for (const block of chain) {
+      block.status = unit.status;
+    }
+  }
+  for (const block of chain) {
+    block.warnings = unit.warnings;
+    progress.onBlockDone?.(block.id, block.status === "translated");
+  }
 }
 
 async function translateBlock(
@@ -460,16 +550,34 @@ async function translateBlock(
         // 見出し・固有名詞は英語のまま残すことがあるため、本文だけを対象にする
         const echoed = block.kind === "body" &&
           looksUntranslated(block.text, restored.text, options.targetLanguage);
-        if (echoed && attempt < maxAttempts) {
-          lastError = new Error("untranslated response (source echoed)");
+        // 原文が文末で終わるのに訳文が途中で切れている応答は、欠落とみなして
+        // 再試行する。全試行後も直らなければ警告を付けて採用する。
+        const truncated = looksTruncated(
+          block.originalText,
+          restored.text,
+          block.kind,
+        );
+        if ((echoed || truncated) && attempt < maxAttempts) {
+          lastError = new Error(
+            truncated
+              ? "truncated response (no sentence end)"
+              : "untranslated response (source echoed)",
+          );
         } else {
           block.translation = restored.text;
           block.status = "translated";
+          const warnings: string[] = [];
           if (echoed) {
-            block.warnings = [
+            warnings.push(
               "原文のまま返されたため、そのまま出力しました(翻訳漏れの可能性)",
-            ];
+            );
           }
+          if (truncated) {
+            warnings.push(
+              "訳文が文末で終わっていません(訳文が途中で切れた可能性)",
+            );
+          }
+          if (warnings.length > 0) block.warnings = warnings;
           progress.onBlockDone?.(block.id, true);
           return;
         }
