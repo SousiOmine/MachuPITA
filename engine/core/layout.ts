@@ -388,6 +388,10 @@ function bodyFontSize(ordered: LineBox[]): number {
 function typicalLineGap(ordered: LineBox[]): number | undefined {
   const bodySize = bodyFontSize(ordered);
   const isBody = (fs: number) => fs >= bodySize * 0.9;
+  // 図の軸ラベル・凡例・( a )( b ) などは本文と同じサイズでも幅が短い。
+  // 行間の推定に混ざると代表値が小さくなり、本文の段落が1行ずつに割れる。
+  const maxWidth = Math.max(...ordered.map((l) => l.x1 - l.x0));
+  const isWide = (l: LineBox) => (l.x1 - l.x0) >= maxWidth * 0.6;
   const collect = (bodyOnly: boolean): number[] => {
     const gaps: number[] = [];
     for (let i = 1; i < ordered.length; i++) {
@@ -399,7 +403,11 @@ function typicalLineGap(ordered: LineBox[]): number | undefined {
       if (delta <= 0 || delta > fs * 1.85) continue;
       // 図の目盛りや注記の小さい文字が混ざると中央値が小さくなり、本文の
       // 段落が1行ずつに分割される。本文サイズの行だけで推定する。
-      if (bodyOnly && !(isBody(prev.fontSize) && isBody(line.fontSize))) {
+      if (
+        bodyOnly &&
+        !(isBody(prev.fontSize) && isBody(line.fontSize) && isWide(prev) &&
+          isWide(line))
+      ) {
         continue;
       }
       gaps.push(delta);
@@ -424,6 +432,10 @@ export function groupParagraphs(
   // 段落間の空きは行間より少し広いだけのことが多い(1.3〜1.5倍)。
   // 固定倍率ではなく、その段の実際の行間から閾値を決める。
   const typicalGap = typicalLineGap(ordered);
+  // 見出しの折り返し行は字下げされることがある(「2. Definition ... / Works」)。
+  // 本文サイズより大きい行どうしは、字下げを段落境界にしない。
+  const bodySize = bodyFontSize(ordered);
+  const headingSized = (fs: number) => fs >= bodySize * 1.15;
   const groups: LineBox[][] = [];
   let current: LineBox[] = [];
   for (const line of ordered) {
@@ -453,7 +465,8 @@ export function groupParagraphs(
     const prevIsBullet = BULLET_RE.test(prev.text.trimStart());
     // 箇条書きの折り返し行は記号の分だけ右にずれる。字下げ扱いにしない。
     const indentStartsParagraph = !prevIsBullet && !centeredContinuation &&
-      line.x0 - prev.x0 > fs * 0.65;
+      line.x0 - prev.x0 > fs * 0.65 &&
+      !(headingSized(prev.fontSize) && headingSized(line.fontSize));
     const hangingEntryStarts = current.length >= 2 &&
       prev.x0 - line.x0 > fs * 0.65;
     const centeredHeadingBeforeBody = prevWidth < lineWidth * 0.6 &&
@@ -462,7 +475,7 @@ export function groupParagraphs(
     const bulletStartsParagraph = BULLET_RE.test(line.text.trimStart());
     const maxMergeGap = Math.min(
       fs * 1.85,
-      Math.max(fs * 1.15, (typicalGap ?? fs * 1.2) * 1.3),
+      Math.max(fs * 1.35, (typicalGap ?? fs * 1.2) * 1.3),
     );
     if (
       baselineDelta > 0 &&
@@ -531,6 +544,11 @@ function isCentered(group: LineBox[]): boolean {
   const minX0 = Math.min(...group.map((l) => l.x0));
   const maxX1 = Math.max(...group.map((l) => l.x1));
   const width = maxX1 - minX0;
+  // 左端が揃っている段落は左揃え(両端揃え・ragged right)。中央揃えではない。
+  // 左右の余白が揃う行だけを見ると、行末の語の長さで右端がずれる本文を
+  // 中央揃えと誤判定する。
+  const leftSpread = Math.max(...group.map((l) => l.x0)) - minX0;
+  if (leftSpread <= width * 0.02) return false;
   const fullCount =
     group.filter((l) =>
       (l.x0 - minX0) <= width * 0.015 && (maxX1 - l.x1) <= width * 0.015
@@ -553,6 +571,11 @@ function makeBlock(
   const fontSize = Math.round(
     (group.reduce((a, l) => a + l.fontSize, 0) / group.length) * 10,
   ) / 10;
+  // 数式分割で生じる ". " / " ." のような孤立句読点の破片を落とす
+  const text = mergeLineTexts(group)
+    .replace(/^[.,;:]\s+/, "")
+    .replace(/\s+[.,;:]$/, "")
+    .trim();
   return {
     id,
     page: page.pageNumber,
@@ -562,11 +585,7 @@ function makeBlock(
     x1: Math.max(...group.map((l) => l.x1)),
     y1: Math.max(...group.map((l) => l.y1)),
     baselineY: Math.max(...group.map((l) => l.baselineY)),
-    // 数式分割で生じる ". " / " ." のような孤立句読点の破片を落とす
-    originalText: mergeLineTexts(group)
-      .replace(/^[.,;:]\s+/, "")
-      .replace(/\s+[.,;:]$/, "")
-      .trim(),
+    originalText: text,
     text: "",
     status: "pending",
     fontSize,
@@ -581,7 +600,8 @@ function makeBlock(
       (l) => l.backgroundColor,
       (l) => l.text.trim().length,
     ),
-    centered: isCentered(group),
+    // 箇条書きは折り返し行が字下げされるため、中央揃えと誤判定しやすい
+    centered: !BULLET_RE.test(text.trimStart()) && isCentered(group),
     kind: group.every((line) => line.bold) || fontSize > medianFs * 1.18
       ? "heading"
       : "body",
@@ -727,6 +747,31 @@ function splitLinesAtGutter(
   return lines;
 }
 
+/**
+ * 段間の谷の左右に本文の行が十分あるかを確かめる。図が左右に並ぶ1段組の
+ * ページでは、図と図の間の空きが段間の谷に見えるが、本文は片側にしかない。
+ */
+export function hasBodyOnBothSides(
+  lines: LineBox[],
+  gutter: number,
+  pageWidth: number,
+): boolean {
+  const sizes = lines.map((l) => l.fontSize).sort((a, b) => a - b);
+  const medianFs = sizes[Math.floor(sizes.length / 2)] ?? 10;
+  const isBodyLine = (l: LineBox) =>
+    l.fontSize >= medianFs * 0.9 && (l.x1 - l.x0) >= pageWidth * 0.25;
+  let left = 0;
+  let right = 0;
+  for (const line of lines) {
+    if (!isBodyLine(line)) continue;
+    if (line.x1 <= gutter) left++;
+    else if (line.x0 >= gutter) right++;
+  }
+  const small = Math.min(left, right);
+  const large = Math.max(left, right);
+  return small >= 6 && small / Math.max(1, large) >= 0.25;
+}
+
 export function analyzePage(page: ExtractedPage): PageLayout {
   const detailed = buildLinesDetailed(page.items);
   let lines = detailed.map((entry) => entry.line);
@@ -734,17 +779,28 @@ export function analyzePage(page: ExtractedPage): PageLayout {
   // 段間の谷がページ中央付近にあるときだけ2段組とみなす。片側に寄った谷は
   // 表や字下げの偶然なので、1段組のページを割らないよう無視する。
   const ratio = gutter === undefined ? 0 : gutter / page.width;
-  let columns: ReturnType<typeof detectColumns>;
+  let columns: ReturnType<typeof detectColumns> = detectColumns(
+    lines,
+    page.width,
+  );
+  let gutterColumns = false;
   if (gutter !== undefined && ratio >= 0.4 && ratio <= 0.6) {
     // 左右の段の行が同じベースラインに載り、1行に融合している行を分ける。
-    lines = splitLinesAtGutter(detailed, gutter);
-    // 検出した谷をそのまま段境界にする。全幅の要旨・見出しがあると
-    // detectColumns は「段を横切る行」が多いとして2段を諦めてしまうため。
-    columns = [
-      { index: 0, x0: 0, x1: gutter },
-      { index: 1, x0: gutter, x1: page.width },
-    ];
-  } else {
+    const split = splitLinesAtGutter(detailed, gutter);
+    // 谷の左右に本文の行が十分ある場合だけ2段組とみなす。図が左右に並ぶ
+    // 1段組のページでは、図の間の空きが谷に見えるが本文は片側にしかない。
+    if (hasBodyOnBothSides(split, gutter, page.width)) {
+      lines = split;
+      gutterColumns = true;
+      // 検出した谷をそのまま段境界にする。全幅の要旨・見出しがあると
+      // detectColumns は「段を横切る行」が多いとして2段を諦めてしまうため。
+      columns = [
+        { index: 0, x0: 0, x1: gutter },
+        { index: 1, x0: gutter, x1: page.width },
+      ];
+    }
+  }
+  if (!gutterColumns) {
     columns = detectColumns(lines, page.width);
   }
   const blocks: Block[] = [];
