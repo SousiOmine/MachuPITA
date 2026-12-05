@@ -209,6 +209,8 @@ const KINSOKU_NO_START = /[\]、。,.:;!?！？・ー…‥°%‰)）〉》】�
 export interface RenderOptions {
   maskColor: string;
   minFontScale: number;
+  /** 最小サイズでも収まらず、さらに縮小したときに呼ばれる(ブロックIDと倍率) */
+  onShrink?: (blockId: string, scale: number) => void;
 }
 
 export async function renderTranslatedPdf(
@@ -303,6 +305,8 @@ function buildRuns(
 const LINE_HEIGHT_FACTOR = 1.2;
 /** ベースラインの初期オフセット(ブロック上端から・フォントサイズ倍率) */
 const GLYPH_ASCENT = 0.85;
+/** これ以上縮めると読めない下限。ここまで縮めても収まらない場合は警告を出す。 */
+const MIN_FONT_SIZE = 3.2;
 
 /** 背景に対して読みやすい文字色を決める(元色が取得できても同色なら反転)。 */
 function resolveTextColor(color: Rgb | undefined, background: Rgb): Rgb {
@@ -379,6 +383,16 @@ function drawBlock(
       if (totalH <= height || fontSize <= minSize) break;
       fontSize = Math.max(minSize, fontSize * 0.92);
     }
+    // 最小サイズでも収まらない場合、はみ出した行はページ外に描画されて
+    // 見えなくなる(内容が失われる)。収まるまで縮小を続ける。
+    let guard = 0;
+    while (
+      lines.length * fontSize * LINE_HEIGHT_FACTOR > height &&
+      fontSize > MIN_FONT_SIZE && guard++ < 60
+    ) {
+      fontSize = Math.max(MIN_FONT_SIZE, fontSize * 0.94);
+      lines = wrapText(text, primary.pdf, wrapWidth, fontSize);
+    }
     return { lines, fontSize };
   };
 
@@ -403,6 +417,9 @@ function drawBlock(
     }
   }
   const { lines, fontSize } = result;
+  if (fontSize < minSize && options.onShrink) {
+    options.onShrink(block.id, fontSize / block.fontSize);
+  }
   const boxY0 = block.y1 - boxH;
   page.drawRectangle({
     x: block.x0 - 0.5,

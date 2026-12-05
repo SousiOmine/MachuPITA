@@ -366,10 +366,20 @@ export async function runPipeline(
   );
 
   setStage("rendering");
+  const shrunk: string[] = [];
   const monoBytes = await renderTranslatedPdf(job.sourceBytes, job.layouts, {
     maskColor: job.options.maskColor ?? "#ffffff",
     minFontScale: job.options.minFontScale ?? 0.55,
+    onShrink: (blockId, scale) => {
+      shrunk.push(
+        `${blockId}: 訳文が収まらないため${Math.round(scale * 100)}%まで縮小`,
+      );
+    },
   });
+  for (const warning of shrunk) {
+    job.snapshot.warnings.push(warning);
+    emit({ type: "warning", payload: warning });
+  }
   const monoPath = join(job.dir, "translated.pdf");
   await Deno.writeFile(monoPath, monoBytes);
   job.artifacts.mono = monoPath;
