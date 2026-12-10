@@ -5,6 +5,7 @@ import {
   filterVisibleItems,
   findTextStyle,
 } from "./visibility.ts";
+import { normalizeMathAlphanumerics } from "./text.ts";
 
 /** pdf.js のフォントローダーID("g_d0_f1" など)から得た実際のフォント情報。 */
 interface FontTrait {
@@ -104,7 +105,7 @@ export async function extractPages(
       const trait = fontTraits.get(fontId);
       const style = findTextStyle(paint.styles, m[4], m[5], fontSize);
       items.push({
-        str: item.str,
+        str: normalizeMathAlphanumerics(item.str),
         x: m[4],
         y: m[5],
         width: item.width ?? item.str.length * fontSize * 0.5,

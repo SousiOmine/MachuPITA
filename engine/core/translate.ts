@@ -123,6 +123,7 @@ export function buildTranslationUserPrompt(
     "8. On the first occurrence of such a kept English term, you may append the English in parentheses after the translation, like 訳語 (Original Term); afterwards use the translation alone.",
     "9. Bibliographic entries (a reference list): translate the title of the work, but keep author names, journal/conference names, publisher names, page numbers, and years exactly as written in the source.",
     "10. Translate every sentence. Never return the source text unchanged just because it names people, organizations, or publications.",
+    '11. Some superscripts and subscripts are undecoded and appear as short runs of ASCII punctuation, such as 10"#$ or η%. Do not copy these runs literally. Infer the intended mathematical notation from context and write it in standard form, for example 10⁻¹⁶ or η².',
     "",
     ...(isJapaneseTarget(targetLanguage) ? [...JAPANESE_STYLE_RULES, ""] : []),
     ...(context

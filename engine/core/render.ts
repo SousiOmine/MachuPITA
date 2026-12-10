@@ -9,6 +9,7 @@ import * as fontkitModule from "fontkit";
 import { join } from "@std/path";
 import { PROJECT_ROOT } from "../settings.ts";
 import type { Block, PageLayout } from "./types.ts";
+import { normalizeMathAlphanumerics } from "./text.ts";
 import { colorsClose } from "./visibility.ts";
 import type { Rgb } from "./visibility.ts";
 
@@ -146,11 +147,14 @@ const CHAR_SUBSTITUTIONS = new Map<string, string>([
   ["\u2216", "\\"], // ∖ SET MINUS
   ["\u2225", "||"], // ∥ PARALLEL TO
   ["\u2016", "||"], // ‖ DOUBLE VERTICAL LINE
+  ["\u22c5", "\u00b7"], // ⋅ DOT OPERATOR
 ]);
 
 function substituteChars(text: string): string {
   let out = "";
-  for (const ch of text) out += CHAR_SUBSTITUTIONS.get(ch) ?? ch;
+  for (const ch of normalizeMathAlphanumerics(text)) {
+    out += CHAR_SUBSTITUTIONS.get(ch) ?? ch;
+  }
   return out;
 }
 
@@ -286,16 +290,13 @@ function buildRuns(
     }
     current = "";
   };
-  for (const ch of text) {
-    const replaced = CHAR_SUBSTITUTIONS.get(ch) ?? ch;
-    for (const c of replaced) {
-      const entry = resolveCharFont(c, primary, fallback);
-      // 両フォントにグリフがない文字は描画しない(豆腐になるより欠落させる)
-      if (!entry) continue;
-      if (currentFont && entry.pdf !== currentFont) flush();
-      currentFont = entry.pdf;
-      current += c;
-    }
+  for (const ch of substituteChars(text)) {
+    const entry = resolveCharFont(ch, primary, fallback);
+    // 両フォントにグリフがない文字は描画しない(豆腐になるより欠落させる)
+    if (!entry) continue;
+    if (currentFont && entry.pdf !== currentFont) flush();
+    currentFont = entry.pdf;
+    current += ch;
   }
   flush();
   return runs;

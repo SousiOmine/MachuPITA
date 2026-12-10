@@ -125,3 +125,12 @@ Deno.test("looksLikeFormula は数式記号を含む見出しを本文として�
     false,
   );
 });
+
+Deno.test("looksLikeFormula は数式英字を通常文字に直した式も数式とみなす", () => {
+  assertEquals(looksLikeFormula("log|X(ω)|% ≃ c& + 2c#cosω. (1)"), true);
+  assertEquals(
+    looksLikeFormula("|X(0Hz)|% 10{log|X(0Hz)|% − log|X(3000Hz)|%}"),
+    true,
+  );
+  assertEquals(looksLikeFormula("10 N2c# Ocos0 − cos2π ⋅ RS"), true);
+});

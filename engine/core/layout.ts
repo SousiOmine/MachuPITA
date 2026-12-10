@@ -39,21 +39,48 @@ export function buildLines(items: TextItemBox[]): LineBox[] {
   return buildLinesDetailed(items).map((entry) => entry.line);
 }
 
+interface LineEntry {
+  items: TextItemBox[];
+}
+
+/** 行の判定に使う寸法。項目が追加されるたびに現在の内容から計算する。 */
+function lineMetrics(entry: LineEntry): {
+  fontSize: number;
+  baselineY: number;
+  x0: number;
+  x1: number;
+} {
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  for (const item of entry.items) {
+    x0 = Math.min(x0, item.x);
+    x1 = Math.max(x1, item.x + item.width);
+  }
+  return {
+    fontSize: representativeFontSize(entry.items),
+    baselineY: dominantBaseline(entry.items),
+    x0,
+    x1,
+  };
+}
+
 /**
- * 行を組み立て、各行に属するテキスト項目も返す(段分割のため)。
+ * 項目を既存の行へ割り当てる。allowFallback は、通常の許容差では
+ * どの行にも入らない小さな上付き・下付き片を、近くの大きな行へ付ける。
  */
-export function buildLinesDetailed(
-  items: TextItemBox[],
-): { line: LineBox; items: TextItemBox[] }[] {
-  const usable = items.filter((it) => it.rotation < ROTATION_TOLERANCE);
-  const sorted = [...usable].sort((a, b) => b.y - a.y || a.x - b.x);
-  const lines: { line: LineBox; items: TextItemBox[] }[] = [];
+function assignItemsToLines(
+  source: TextItemBox[],
+  lines: LineEntry[],
+  allowFallback: boolean,
+): void {
+  const sorted = [...source].sort((a, b) => b.y - a.y || a.x - b.x);
   for (const item of sorted) {
-    let best: { line: LineBox; items: TextItemBox[] } | undefined;
+    let best: LineEntry | undefined;
     let bestDelta = Infinity;
     for (const entry of lines) {
-      const delta = Math.abs(entry.line.baselineY - item.y);
-      if (delta > baselineTolerance(item.fontSize, entry.line.fontSize)) {
+      const metrics = lineMetrics(entry);
+      const delta = Math.abs(metrics.baselineY - item.y);
+      if (delta > baselineTolerance(item.fontSize, metrics.fontSize)) {
         continue;
       }
       if (delta < bestDelta) {
@@ -61,51 +88,57 @@ export function buildLinesDetailed(
         bestDelta = delta;
       }
     }
-    if (!best) {
-      // 上付き・下付きの数式片は、通常の許容差では別行になりやすい。
-      // 近くの大きい行の x 範囲内にあれば、その行の一部として取り込む。
-      let fallback: { line: LineBox; items: TextItemBox[] } | undefined;
-      let fallbackDelta = Infinity;
+    if (!best && allowFallback) {
+      // 上付き・下付きは近くの大きな行の x 範囲内にあれば取り込む。
+      // 必ず最も近い行を選ぶので、前の行より本来の行が近ければそちらに入る。
       for (const entry of lines) {
-        if (entry.line.fontSize < item.fontSize * 1.25) continue;
-        if (item.x < entry.line.x0 - 30 || item.x > entry.line.x1 + 30) {
-          continue;
-        }
-        const delta = Math.abs(entry.line.baselineY - item.y);
-        if (delta <= entry.line.fontSize * 0.9 && delta < fallbackDelta) {
-          fallback = entry;
-          fallbackDelta = delta;
+        const metrics = lineMetrics(entry);
+        if (metrics.fontSize < item.fontSize * MIXED_SIZE_RATIO) continue;
+        if (item.x < metrics.x0 - 30 || item.x > metrics.x1 + 30) continue;
+        const delta = Math.abs(metrics.baselineY - item.y);
+        if (delta <= metrics.fontSize * 0.9 && delta < bestDelta) {
+          best = entry;
+          bestDelta = delta;
         }
       }
-      best = fallback;
     }
     if (best) {
       best.items.push(item);
     } else {
-      lines.push({ line: emptyLine(item), items: [item] });
+      lines.push({ items: [item] });
     }
   }
+}
+
+/**
+ * 行を組み立て、各行に属するテキスト項目も返す(段分割のため)。
+ *
+ * 上付き文字は本文より上にベースラインを持つため、上から順に処理すると
+ * 本来の行がまだ存在せず、直前の行へ吸着する。本文サイズの項目で先に
+ * 行を作り、小さい上付き・下付きだけを後から最も近い行へ割り当てる。
+ */
+export function buildLinesDetailed(
+  items: TextItemBox[],
+): { line: LineBox; items: TextItemBox[] }[] {
+  const usable = items.filter((it) => it.rotation < ROTATION_TOLERANCE);
+  const bodySize = representativeFontSize(usable);
+  const smallThreshold = bodySize * 0.85;
+  const largeItems = usable.filter((it) => it.fontSize >= smallThreshold);
+  const smallItems = usable.filter((it) => it.fontSize < smallThreshold);
+
+  const lines: LineEntry[] = [];
+  assignItemsToLines(largeItems, lines, false);
+  assignItemsToLines(smallItems, lines, true);
+
   const result: { line: LineBox; items: TextItemBox[] }[] = [];
   for (const entry of lines) {
     entry.items.sort((a, b) => a.x - b.x);
     result.push({ line: assembleLine(entry.items), items: entry.items });
   }
+  result.sort((a, b) =>
+    b.line.baselineY - a.line.baselineY || a.line.x0 - b.line.x0
+  );
   return result;
-}
-
-function emptyLine(item: TextItemBox): LineBox {
-  return {
-    x0: item.x,
-    y0: item.y - item.fontSize * DESCENT,
-    x1: item.x + item.width,
-    y1: item.y + item.fontSize * ASCENT,
-    baselineY: item.y,
-    text: "",
-    fontSize: item.fontSize,
-    bold: isBoldItem(item),
-    color: item.color,
-    backgroundColor: item.backgroundColor,
-  };
 }
 
 /** テキスト項目が太字かどうか。PDF 由来のフラグを優先し、無ければフォント名で推定する。 */

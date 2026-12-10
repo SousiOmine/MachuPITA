@@ -211,6 +211,48 @@ Deno.test("buildLines attaches superscript items to the main line", () => {
   assertEquals(lines[0].text, "Ashish Vaswani\u2217");
 });
 
+Deno.test("buildLines は上付き片を前の行ではなく本来の行へ付ける", () => {
+  // p21 の ANOVA 段落。上付きの -16 と η の 2 が、直前行の corpus の後ろに
+  // 吸着していた。上付きは本来の行と同じベースラインの少し上にある。
+  const withWidth = (
+    str: string,
+    x: number,
+    y: number,
+    fontSize: number,
+    width: number,
+  ): TextItemBox => ({ ...item(str, x, y, fontSize), width });
+  const lines = buildLines([
+    withWidth(
+      "and 2.42 for RISC. A two-way ANOVA revealed a significant main effect of corpus",
+      84.96,
+      626.64,
+      12,
+      424.89,
+    ),
+    withWidth("(", 84.96, 612.48, 12, 4),
+    withWidth("F(1,342) = 838.7, p < 2 × 10", 88.96, 612.48, 12, 152.27),
+    withWidth('"#$', 241.22, 616.8, 8.4, 15.97),
+    withWidth(", partial η", 257.74, 612.48, 12, 47.4),
+    withWidth("%", 305.49, 616.8, 8.4, 4.86),
+    withWidth(
+      "= 0.71), whereas neither the main effect of",
+      314.24,
+      612.48,
+      12,
+      208.27,
+    ),
+  ]);
+  assertEquals(lines.length, 2);
+  assertEquals(
+    lines[0].text,
+    "and 2.42 for RISC. A two-way ANOVA revealed a significant main effect of corpus",
+  );
+  assertEquals(
+    lines[1].text,
+    '(F(1,342) = 838.7, p < 2 × 10"#$, partial η% = 0.71), whereas neither the main effect of',
+  );
+});
+
 Deno.test("assembleLine splits grid rows into cells at large gaps", () => {
   // 著者グリッドの1行: 名前と名前の間に大きい余白がある
   const lines = buildLines([
