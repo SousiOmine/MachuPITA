@@ -1,12 +1,14 @@
-import { assert, assertEquals, assertExists, assertFalse } from "@std/assert";
-import { join } from "@std/path";
+import { assert, assertEquals, assertExists, assertFalse, test } from "./assert.ts";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { ArgParseError, parseArgs } from "../cli/run.ts";
 import { matchesNameOrId } from "../cli/filter.ts";
 import { buildSummary } from "../cli/translate.ts";
 import { PROJECT_ROOT } from "../engine/settings.ts";
 import { createFixturePdf } from "./helpers.ts";
 
-Deno.test("filter: 名前とIDの部分一致で絞り込む", () => {
+test("filter: 名前とIDの部分一致で絞り込む", () => {
   const p = { id: "anthropic", name: "Anthropic" };
   assert(matchesNameOrId(p, "ant"));
   assert(matchesNameOrId(p, "ANTH"));
@@ -21,7 +23,7 @@ Deno.test("filter: 名前とIDの部分一致で絞り込む", () => {
   assert(matchesNameOrId(p, ""), "空クエリは全件一致");
 });
 
-Deno.test("parseArgs: PDFパスとフラグを解釈する", () => {
+test("parseArgs: PDFパスとフラグを解釈する", () => {
   const args = parseArgs([
     "paper.pdf",
     "--lang",
@@ -47,7 +49,7 @@ Deno.test("parseArgs: PDFパスとフラグを解釈する", () => {
   assertEquals(args.flags.original, true);
 });
 
-Deno.test("parseArgs: 引数なしはメニュー、help/auth/model/settings を振り分ける", () => {
+test("parseArgs: 引数なしはメニュー、help/auth/model/settings を振り分ける", () => {
   assertEquals(parseArgs([]).command, "menu");
   assertEquals(parseArgs(["--help"]).command, "help");
   assertEquals(parseArgs(["auth"]).command, "auth");
@@ -55,7 +57,7 @@ Deno.test("parseArgs: 引数なしはメニュー、help/auth/model/settings を
   assertEquals(parseArgs(["settings"]).command, "settings");
 });
 
-Deno.test("parseArgs: 不正な数値・形式・不明オプションは ArgParseError", () => {
+test("parseArgs: 不正な数値・形式・不明オプションは ArgParseError", () => {
   const cases: string[][] = [
     ["paper.pdf", "--concurrency", "abc"],
     ["paper.pdf", "--concurrency", "0"],
@@ -78,7 +80,7 @@ Deno.test("parseArgs: 不正な数値・形式・不明オプションは ArgPar
   }
 });
 
-Deno.test("parseArgs: 正当なマスク色・フォント縮小は受け付ける", () => {
+test("parseArgs: 正当なマスク色・フォント縮小は受け付ける", () => {
   const args = parseArgs([
     "paper.pdf",
     "--mask-color",
@@ -90,7 +92,7 @@ Deno.test("parseArgs: 正当なマスク色・フォント縮小は受け付け�
   assertEquals(args.flags.minFontScale, 0.55);
 });
 
-Deno.test("buildSummary: 成果物パスとエラー・中止を整形する", () => {
+test("buildSummary: 成果物パスとエラー・中止を整形する", () => {
   const done = buildSummary({
     status: "done",
     artifacts: {
@@ -130,35 +132,36 @@ async function runCliTranslate(
   outDir: string,
   extraArgs: string[],
 ): Promise<void> {
-  const cmd = new Deno.Command(Deno.execPath(), {
-    args: [
-      "run",
-      "-A",
-      "--no-check",
-      join(PROJECT_ROOT, "main.ts"),
-      pdfPath,
-      "--faux",
-      "--format",
-      "dual",
-      "--out-dir",
-      outDir,
-      ...extraArgs,
-    ],
+  const proc = Bun.spawn([
+    process.execPath,
+    "run",
+    join(PROJECT_ROOT, "main.ts"),
+    pdfPath,
+    "--faux",
+    "--format",
+    "dual",
+    "--out-dir",
+    outDir,
+    ...extraArgs,
+  ], {
     cwd: PROJECT_ROOT,
-    stdin: "null",
-    env: { ...Deno.env.toObject(), MACHUPITA_FAUX: "1" },
-    stdout: "piped",
-    stderr: "piped",
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+    env: { ...process.env, MACHUPITA_FAUX: "1" },
   });
-  const { code, stdout, stderr } = await cmd.output();
-  assertEquals(code, 0, new TextDecoder().decode(stderr));
-  const out = new TextDecoder().decode(stdout);
-  assert(out.includes("完了しました"), out);
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  assertEquals(code, 0, stderr);
+  assert(stdout.includes("完了しました"), stdout);
 }
 
 async function exists(path: string): Promise<boolean> {
   try {
-    await Deno.stat(path);
+    await stat(path);
     return true;
   } catch {
     return false;
@@ -189,13 +192,13 @@ async function makeFixture(): Promise<{ pdfPath: string; outDir: string }> {
       },
     ],
   ]);
-  const dir = await Deno.makeTempDir({ prefix: "machupita-cli-test-" });
+  const dir = await mkdtemp(join(tmpdir(), "machupita-cli-test-"));
   const pdfPath = join(dir, "fixture.pdf");
-  await Deno.writeFile(pdfPath, pdfBytes);
+  await writeFile(pdfPath, pdfBytes);
   return { pdfPath, outDir: join(dir, "out") };
 }
 
-Deno.test(
+test(
   "CLI translate: デフォルトでは翻訳PDFのみ出力される",
   {
     sanitizeResources: false,
@@ -222,7 +225,7 @@ Deno.test(
   },
 );
 
-Deno.test(
+test(
   "CLI translate: --sidecar / --original で追加成果物も出力される",
   {
     sanitizeResources: false,
@@ -241,7 +244,7 @@ Deno.test(
     assertExists(sidecarPath);
     assertExists(originalPath);
 
-    const sidecar = JSON.parse(await Deno.readTextFile(sidecarPath));
+    const sidecar = JSON.parse(await readFile(sidecarPath, "utf8"));
     const blocks = sidecar.pages[0].blocks;
     assert(
       blocks.some(

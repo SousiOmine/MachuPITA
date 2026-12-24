@@ -2,5 +2,4 @@ node_modules/
 assets/fonts/*.ttf
 smoke_*.txt
 *.log
-deno.d.ts
 .zcode

@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Box, Text, useInput } from "@deno-ink/core";
-import type { SelectInputItem } from "@deno-ink/core";
+import { Box, Text, useInput } from "./ink.tsx";
+import type { SelectInputItem } from "./ink.tsx";
 
 /** 一覧の表示行数上限 (超過分はスクロールで表示)。 */
 const LIST_LIMIT = 10;

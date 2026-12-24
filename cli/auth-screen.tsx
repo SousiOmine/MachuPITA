@@ -7,8 +7,8 @@ import {
   Text,
   TextInput,
   useInput,
-} from "@deno-ink/core";
-import type { SelectInputItem } from "@deno-ink/core";
+} from "./ink.tsx";
+import type { SelectInputItem } from "./ink.tsx";
 import type { AuthEvent, AuthPrompt } from "@earendil-works/pi-ai";
 import type { AppCtx } from "./context.ts";
 import { matchesNameOrId } from "./filter.ts";

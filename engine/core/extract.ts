@@ -70,7 +70,8 @@ export async function extractPages(
 ): Promise<ExtractedPage[]> {
   // PDF.js transfers the buffer to its worker, detaching it; operate on a copy
   // so callers keep their original bytes usable for rendering later.
-  const bytes = input.slice();
+  // Buffer の slice は共有ビューを返すため、Uint8Array でコピーする。
+  const bytes = new Uint8Array(input);
   // fontExtraProperties を有効にすると、フォント名(name)まで取得できる。
   const pdf = await getDocumentProxy(bytes, { fontExtraProperties: true });
   const pages: ExtractedPage[] = [];

@@ -8,7 +8,7 @@
 |---|---|
 | アプリ名 | MachuPITA |
 | 実行形態 | 対話型CLI (PDFパス指定によるバッチ実行)。Webサーバー/デスクトップ形態は持たない |
-| CLI UI | @deno-ink/core (React for CLI、DenoネイティブのInk移植) |
+| CLI UI | ink (React for CLI) |
 | UI言語 | 日本語固定 |
 | PDF解析 | unpdf (同梱のPDF.jsサーバーレスビルド経由で位置情報付きテキスト抽出) |
 | PDF再構築 | @cantoo/pdf-lib (+ fontkit によるフォント埋め込み) |
@@ -20,7 +20,7 @@
 ## 2. システムアーキテクチャ
 
 ```
-[CLI (Deno + @deno-ink/core)]  → [engine: パイプライン]
+[CLI (Bun + ink)]  → [engine: パイプライン]
    main.ts                        ├─ extract: unpdf 解析
    cli/ (画面・コマンド)           ├─ layout/classify
                                   ├─ translate: pi-ai
@@ -29,15 +29,16 @@
 
 ### 2.1 実行モード
 
-- **対話モード**: `deno task cli` でメニューを表示し、翻訳 / 認証 / モデル選択 / 設定を画面遷移で操作する。
-- **バッチモード**: `deno task cli <PDF> [options]` でPDFパスを引数に直接実行し、完了後に成果物サマリを出力して終了する(終了コード: 成功0 / エラー・中止1 / 引数エラー2)。サブコマンドは持たず、PDFパスが第一引数の場合に翻訳を実行する。
+- **対話モード**: `bun run cli` でメニューを表示し、翻訳 / 認証 / モデル選択 / 設定を画面遷移で操作する。
+- **バッチモード**: `bun run cli <PDF> [options]` でPDFパスを引数に直接実行し、完了後に成果物サマリを出力して終了する(終了コード: 成功0 / エラー・中止1 / 引数エラー2)。サブコマンドは持たず、PDFパスが第一引数の場合に翻訳を実行する。
 - **認証フロー**: OAuth等の対話入力を必要とする場合のみ CLI 上でプロンプト(テキスト入力・選択肢)を出し、それ以外は非対話で完結する。
 
 ### 2.2 ディレクトリ構成
 
 ```
 MachuPITA/
-├─ deno.json          # tasks / imports / compilerOptions
+├─ package.json       # scripts / dependencies
+├─ tsconfig.json      # TypeScript / JSX 設定
 ├─ main.ts            # エントリ (cli/run.ts を呼ぶだけ)
 ├─ engine/            # パイプライン本体 (旧 engine/。HTTP依存なし)
 │  ├─ core/
@@ -50,7 +51,7 @@ MachuPITA/
 │  ├─ jobs.ts         # ジョブ状態管理・進捗イベント
 │  ├─ settings.ts     # 設定の読み書き (AppPaths/プリセット)
 │  └─ piai/           # pi-ai 接続 (service.ts / 資格情報ストア)
-├─ cli/               # CLI UI (@deno-ink/core)
+├─ cli/               # CLI UI (ink)
 │  ├─ run.ts          # 引数解析・コンテキスト作成・render マウント
 │  ├─ app.tsx         # 画面ルーティング (メニュー)
 │  ├─ auth-screen.tsx     # プロバイダ認証 (APIキー/OAuth/解除)
@@ -60,7 +61,7 @@ MachuPITA/
 │  ├─ translate.ts    # 翻訳ドライバ (ジョブ開始/成果物コピー)
 │  └─ context.ts      # 共有コンテキスト型
 ├─ assets/fonts/      # 埋め込み用フォント (Noto Sans 系列)
-├─ tests/             # deno test (layout/classify/翻訳モック/CLI E2E/フィクスチャPDF)
+├─ tests/             # bun test (layout/classify/翻訳モック/CLI E2E/フィクスチャPDF)
 └─ docs/SPEC.md
 ```
 
@@ -134,12 +135,12 @@ MachuPITA/
 
 ## 3a. 実装メモ(v1実装時に確定した事項)
 
-- フォント: Google Fonts CSS API(レガシーUAでTTFを取得)から Noto Sans / Noto Sans JP の Regular/Bold を `deno task setup:fonts` で `assets/fonts/` にダウンロードして使用(fontkit により subset 埋め込み)。
+- フォント: Google Fonts CSS API(レガシーUAでTTFを取得)から Noto Sans / Noto Sans JP の Regular/Bold を `bun run setup:fonts` で `assets/fonts/` にダウンロードして使用(fontkit により subset 埋め込み)。
 - テキスト抽出時、PDF.js はバッファをワーカーへ移譲するため unpdf へ渡す前にコピーする(extract.ts)。
 - 描画検証は unpdf `renderPageAsImage`(canvasImport に @napi-rs/canvas を注入)+ ピクセルサンプリングで自動化(tests/pipeline.test.ts)。
 - LLMなしの動作確認用に `MACHUPITA_FAUX=1` 環境変数または `--faux` で起動すると FauxEchoTranslator(`FAUX:` 接頭辞のダミー翻訳)が使われる。
-- OAuth ログインは pi-ai の provider 所有フローを CLI プロセス内で駆動する。`AuthInteraction.prompt` を @deno-ink/core の TextInput / SelectInput に直接結線し、auth_url / device_code / 手入力プロンプトは画面内に逐次表示する(HTTP ポーリング等は不要。`PiaiService.getLoginState` の状態オブジェクトを 200ms 間隔の再描画で追跡)。
-- デスクトップ・Web配布物は持たない。`deno compile` で単一バイナリ化できる。モデルは SPEC §4 の対応プロバイダだけを個別ファクトリ import で登録するため、`providers/all` による全体登録よりもバンドルを小さく抑えられる。
+- OAuth ログインは pi-ai の provider 所有フローを CLI プロセス内で駆動する。`AuthInteraction.prompt` を cli/ink.tsx の TextInput / SelectInput に直接結線し、auth_url / device_code / 手入力プロンプトは画面内に逐次表示する(HTTP ポーリング等は不要。`PiaiService.getLoginState` の状態オブジェクトを 200ms 間隔の再描画で追跡)。
+- デスクトップ・Web配布物は持たない。モデルは SPEC §4 の対応プロバイダだけを個別ファクトリ import で登録するため、`providers/all` による全体登録よりもバンドルを小さく抑えられる。
 
 ## 4. LLM連携 (@earendil-works/pi-ai)
 
@@ -160,7 +161,7 @@ MachuPITA/
 
 | コマンド | 内容 |
 |---|---|
-| `machupita` (引数なし) | 対話メニュー(翻訳 / 認証 / モデル選択 / 設定)を @deno-ink/core で表示 |
+| `machupita` (引数なし) | 対話メニュー(翻訳 / 認証 / モデル選択 / 設定)を ink で表示 |
 | `machupita auth` | プロバイダ認証画面を直接開く |
 | `machupita model` | モデル選択画面(認証済みプロバイダのみ)を直接開く |
 | `machupita settings` | 既定設定(言語/出力形式/同時実行数/マスク色/フォント縮小下限)を変更 |
@@ -185,9 +186,9 @@ MachuPITA/
 - 成果物は既定では翻訳のみPDF `{名前}_translated.pdf` のみを `--out-dir`(既定: カレントディレクトリ)にコピーする。出力形式が dual の場合は `{名前}_bilingual.pdf` も生成され、`--sidecar` / `--original` 指定時のみ `{名前}_sidecar.json`(段落対応JSON: id, page, bbox, original, translation) / `{名前}_original.pdf` もコピーされる。ジョブの一時ファイルは OS 一時ディレクトリ配下に置き、OS が掃除する。
 - 終了コード: 成功0 / エラー・中止1 / 引数エラー2。翻訳が全段落失敗した場合と認証エラーで中断した場合は 1。
 
-## 6. UI仕様 (@deno-ink/core)
+## 6. UI仕様 (ink)
 
-- @deno-ink/core(React for CLI、react@18 系)で構築。日本語UI文字列固定。絵文字は一切使用しない。
+- ink(React for CLI、react@18 系)と cli/ink.tsx の互換コンポーネントで構築。日本語UI文字列固定。絵文字は一切使用しない。
 - 操作: 上下キー + Enter (SelectInput)、テキスト入力 (TextInput)、Esc で前画面へ戻る/中断。
 
 ### 6.1 画面一覧
@@ -205,8 +206,8 @@ MachuPITA/
 
 - **セキュリティ**: ネットワーク待受なし(ローカルファイルのみ操作)。API キーはローカルディスク保存のみ(外部送信は翻訳先プロバイダのみ)。auth.json は可能な範囲でパーミッション 0600 に設定。
 - **パフォーマンス**: 抽出と解析は頁単位ストリーミング処理。翻訳は並列制御あり。100頁規模のPDFを目標に含む。
-- **テスト**: `deno test`。layout/classify は純関数としてユニットテスト、translate は pi-ai をモック、render はフィクスチャPDFの生成物検査(テキスト抽出で再検証)、CLI は faux モードのサブプロセス E2E(tests/cli.test.ts)。
-- **配布**: `deno run -A main.ts` または `deno task compile` による単一バイナリ(Windows優先)。
+- **テスト**: `bun test`。layout/classify は純関数としてユニットテスト、translate は pi-ai をモック、render はフィクスチャPDFの生成物検査(テキスト抽出で再検証)、CLI は faux モードのサブプロセス E2E(tests/cli.test.ts)。
+- **配布**: `bun run main.ts` で実行する(Windows優先)。
 
 ## 8. v1スコープ外(将来拡張)
 
@@ -224,9 +225,9 @@ MachuPITA/
 
 ## 10. マイルストーン
 
-1. M1 骨格: deno.json/main.ts、CLI フレームワーク(@deno-ink/core)導入、メニューと画面遷移
+1. M1 骨格: package.json/main.ts、CLI フレームワーク(ink)導入、メニューと画面遷移
 2. M2 抽出+解析: unpdf 抽入、layout/classify、unit tests
 3. M3 翻訳: pi-ai 接続、auth/settings 画面の認証フロー、バッチ実行、進捗表示、キャンセル
 4. M4 再構築: mono PDF 出力(マスク+再描画)
 5. M5 完成: dual 出力、成果物コピー、CLI E2E テスト、README/SPEC 更新
-6. M6 (将来) deno compile による単一バイナリ配布
+6. M6 (将来) 単一バイナリ配布

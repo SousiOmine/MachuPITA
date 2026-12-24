@@ -1,6 +1,7 @@
-import { basename, resolve } from "@std/path";
+import { basename, resolve } from "node:path";
+import { mkdir, readFile } from "node:fs/promises";
 import React from "react";
-import { render } from "@deno-ink/core";
+import { render } from "./ink.tsx";
 import { App } from "./app.tsx";
 import type { CliOutcome, Screen } from "./app.tsx";
 import type { AppCtx } from "./context.ts";
@@ -262,7 +263,7 @@ async function ensureFontsAvailable(fontsDir: string): Promise<void> {
     console.error(
       `警告: フォントの自動ダウンロードに失敗しました (${
         err instanceof Error ? err.message : String(err)
-      })。\n翻訳の前に deno task setup:fonts を実行してください。`,
+      })。\n翻訳の前に bun run setup:fonts を実行してください。`,
     );
   }
 }
@@ -274,7 +275,7 @@ export async function runCli(argv: string[]): Promise<void> {
   } catch (err) {
     if (err instanceof ArgParseError) {
       console.error(`引数エラー: ${err.message}`);
-      Deno.exit(2);
+      process.exit(2);
     }
     throw err;
   }
@@ -284,14 +285,14 @@ export async function runCli(argv: string[]): Promise<void> {
   }
 
   const paths = resolveAppPaths();
-  await Deno.mkdir(paths.dataDir, { recursive: true });
+  await mkdir(paths.dataDir, { recursive: true });
   await ensureFontsAvailable(paths.fontsDir);
   const ctx: AppCtx = {
     settings: new SettingsStore(paths),
     piai: new PiaiService(paths.dataDir),
     jobs: new JobManager(),
     paths,
-    faux: Deno.env.get("MACHUPITA_FAUX") === "1" || args.flags.faux === true,
+    faux: process.env.MACHUPITA_FAUX === "1" || args.flags.faux === true,
   };
 
   const outcome: CliOutcome = { status: "running" };
@@ -309,14 +310,14 @@ export async function runCli(argv: string[]): Promise<void> {
     const file = args.flags.file;
     let bytes: Uint8Array;
     try {
-      bytes = await Deno.readFile(file);
+      bytes = await readFile(file);
     } catch (err) {
       console.error(
         `ファイルを開けません: ${file} (${
           err instanceof Error ? err.message : String(err)
         })`,
       );
-      Deno.exit(2);
+      process.exit(2);
     }
     const settings = await ctx.settings.get();
     const mode = resolveModelMode(
@@ -327,7 +328,7 @@ export async function runCli(argv: string[]): Promise<void> {
     );
     if (!mode.ok) {
       console.error(mode.message);
-      Deno.exit(2);
+      process.exit(2);
     }
     const request: TranslateRequest = {
       fileName: basename(file),
@@ -347,15 +348,15 @@ export async function runCli(argv: string[]): Promise<void> {
   );
   await waitUntilExit();
 
-  if (!autoExit) Deno.exit(0);
+  if (!autoExit) process.exit(0);
   if (outcome.status === "done") {
     console.log(buildSummary(outcome));
-    Deno.exit(0);
+    process.exit(0);
   }
   if (outcome.status === "error") {
     console.error(`エラー: ${outcome.error ?? "不明なエラー"}`);
   } else if (outcome.status === "cancelled") {
     console.error("中止されました。");
   }
-  Deno.exit(1);
+  process.exit(1);
 }

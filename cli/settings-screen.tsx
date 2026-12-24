@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Box, SelectInput, Text, TextInput, useInput } from "@deno-ink/core";
-import type { SelectInputItem } from "@deno-ink/core";
+import { Box, SelectInput, Text, TextInput, useInput } from "./ink.tsx";
+import type { SelectInputItem } from "./ink.tsx";
 import { LANGUAGE_PRESETS } from "../engine/settings.ts";
 import type { Settings } from "../engine/settings.ts";
 import type { AppCtx } from "./context.ts";

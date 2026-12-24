@@ -1,27 +1,28 @@
-import { assertEquals } from "@std/assert";
+import { assertEquals, test } from "./assert.ts";
 import { extractPages } from "../engine/core/extract.ts";
 import { analyzePage } from "../engine/core/layout.ts";
 import { classifyBlocks } from "../engine/core/classify.ts";
 import { buildDualPdf, renderTranslatedPdf } from "../engine/core/render.ts";
 import type { Translator } from "../engine/core/translate.ts";
 import { translateBlocks } from "../engine/core/translate.ts";
+import { stat } from "node:fs/promises";
 import { createFixturePdf } from "./helpers.ts";
 
 async function fontsAvailable(): Promise<boolean> {
   try {
-    await Deno.stat("assets/fonts/NotoSansJP-Regular.ttf");
+    await stat("assets/fonts/NotoSansJP-Regular.ttf");
     return true;
   } catch {
     return false;
   }
 }
 
-Deno.test(
+test(
   "full pipeline: extract -> analyze -> classify -> translate(mock) -> render",
   { sanitizeResources: false, sanitizeOps: false },
   async () => {
     if (!(await fontsAvailable())) {
-      console.log("skip: run deno task setup:fonts first");
+      console.log("skip: run bun run setup:fonts first");
       return;
     }
     const fixtureBytes = await createFixturePdf([

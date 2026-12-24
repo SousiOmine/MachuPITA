@@ -4,7 +4,8 @@ import {
   assertFalse,
   assertRejects,
   assertThrows,
-} from "@std/assert";
+  test,
+} from "./assert.ts";
 import type { Api, Model, Models } from "@earendil-works/pi-ai";
 import { buildGlossarySystemPrompt } from "../engine/core/glossary.ts";
 import {
@@ -22,12 +23,12 @@ import {
 } from "../engine/core/translate.ts";
 import type { Block } from "../engine/core/types.ts";
 
-Deno.test("parseTranslationResponse extracts the block from noisy output", () => {
+test("parseTranslationResponse extracts the block from noisy output", () => {
   const raw = "Here you are:\n\n<translated>こんにちは</translated>\n";
   assertEquals(parseTranslationResponse(raw), "こんにちは");
 });
 
-Deno.test("parseTranslationResponse skips empty blocks and throws without one", () => {
+test("parseTranslationResponse skips empty blocks and throws without one", () => {
   assertEquals(
     parseTranslationResponse(
       "<translated>  </translated>\n<translated>訳文</translated>",
@@ -41,7 +42,7 @@ Deno.test("parseTranslationResponse skips empty blocks and throws without one", 
   );
 });
 
-Deno.test("parseTranslationResponse tolerates fences, chatter and attributes", () => {
+test("parseTranslationResponse tolerates fences, chatter and attributes", () => {
   const cases: Array<[string, string]> = [
     ["```xml\n<translated>訳文A</translated>\n```", "訳文A"],
     [
@@ -59,14 +60,14 @@ Deno.test("parseTranslationResponse tolerates fences, chatter and attributes", (
   }
 });
 
-Deno.test("parseTranslationResponse は訳文に紛れ込んだタグを除く", () => {
+test("parseTranslationResponse は訳文に紛れ込んだタグを除く", () => {
   const raw = "<translated>信頼性#<target>信頼性の低い評価者</translated>";
   assertEquals(parseTranslationResponse(raw), "信頼性 信頼性の低い評価者");
   const nested = "<translated>訳文<target>原文</target>の続き</translated>";
   assertEquals(parseTranslationResponse(nested), "訳文 原文 の続き");
 });
 
-Deno.test("parseTranslationResponse rejects responses without a usable block", () => {
+test("parseTranslationResponse rejects responses without a usable block", () => {
   for (
     const raw of [
       "ok",
@@ -79,7 +80,7 @@ Deno.test("parseTranslationResponse rejects responses without a usable block", (
   }
 });
 
-Deno.test("buildSystemPrompt: 翻訳者の役割のみを定義する", () => {
+test("buildSystemPrompt: 翻訳者の役割のみを定義する", () => {
   const system = buildSystemPrompt();
   assertEquals(
     system,
@@ -93,7 +94,7 @@ Deno.test("buildSystemPrompt: 翻訳者の役割のみを定義する", () => {
   assertEquals(system.includes("JSON"), false);
 });
 
-Deno.test("buildTranslationUserPrompt: 対象言語とタグ形式を user 側で指定する", () => {
+test("buildTranslationUserPrompt: 対象言語とタグ形式を user 側で指定する", () => {
   const user = buildTranslationUserPrompt("We propose a method.", "日本語");
   assert(
     user.startsWith(
@@ -114,7 +115,7 @@ Deno.test("buildTranslationUserPrompt: 対象言語とタグ形式を user 側�
   assertEquals(en.includes("常体"), false);
 });
 
-Deno.test("buildTranslationUserPrompt: 用語集を user プロンプトへ埋め込む", () => {
+test("buildTranslationUserPrompt: 用語集を user プロンプトへ埋め込む", () => {
   const glossary = [
     { source: "attention mechanism", target: "注意機構" },
     { source: "MachuPITA", target: "MachuPITA" },
@@ -130,7 +131,7 @@ Deno.test("buildTranslationUserPrompt: 用語集を user プロンプトへ埋�
   );
 });
 
-Deno.test("PiTranslator: system=役割のみ / user=指示+<target> を送って応答を集計する", async () => {
+test("PiTranslator: system=役割のみ / user=指示+<target> を送って応答を集計する", async () => {
   const calls: Array<{ system: string; user: string; temperature?: number }> =
     [];
   const models = {
@@ -224,7 +225,7 @@ class MockTranslator implements Translator {
   }
 }
 
-Deno.test("translateBlocks fills translations and preserves placeholders", async () => {
+test("translateBlocks fills translations and preserves placeholders", async () => {
   const blocks = [
     makeBlock("b1", "The model achieves state of the art results [12]."),
     makeBlock("b2", "Second paragraph about evaluation metrics."),
@@ -243,7 +244,7 @@ Deno.test("translateBlocks fills translations and preserves placeholders", async
   assertEquals(translator.calls, 2);
 });
 
-Deno.test("translateBlocks retries a transient failure per paragraph", async () => {
+test("translateBlocks retries a transient failure per paragraph", async () => {
   const text = "This paragraph fails on the first request.";
   const blocks = [makeBlock("b1", text)];
   const translator = new MockTranslator([text]);
@@ -261,7 +262,7 @@ Deno.test("translateBlocks retries a transient failure per paragraph", async () 
   assertEquals(blocks[0].translation, `訳:${text}`);
 });
 
-Deno.test("translateBlocks falls back to original on persistent failure", async () => {
+test("translateBlocks falls back to original on persistent failure", async () => {
   const blocks = [makeBlock("bad", "This block always fails to translate.")];
   class AlwaysFailing implements Translator {
     async translate(): Promise<string> {
@@ -286,7 +287,7 @@ Deno.test("translateBlocks falls back to original on persistent failure", async 
   assertEquals(blocks[0].warnings?.[0].includes("LLM exploded"), true);
 });
 
-Deno.test("translateBlocks: ページをまたぐ段落は1回のリクエストで訳して配分する", async () => {
+test("translateBlocks: ページをまたぐ段落は1回のリクエストで訳して配分する", async () => {
   const head = {
     ...makeBlock(
       "b1",
@@ -326,7 +327,7 @@ Deno.test("translateBlocks: ページをまたぐ段落は1回のリクエスト
   assertFalse(head.translation!.includes("慣習化"));
 });
 
-Deno.test("isAuthError: 401/403 と invalid_api_key を認証エラーとみなす", () => {
+test("isAuthError: 401/403 と invalid_api_key を認証エラーとみなす", () => {
   assert(isAuthError(new Error('401: {"code":"invalid_api_key"}')));
   assert(isAuthError(new Error("403: forbidden")));
   assert(isAuthError(Object.assign(new Error("boom"), { status: 401 })));
@@ -335,7 +336,7 @@ Deno.test("isAuthError: 401/403 と invalid_api_key を認証エラーとみな�
   assertFalse(isAuthError("timeout after 30s"));
 });
 
-Deno.test("translateBlocks: 認証エラーはリトライせず即座に中断する", async () => {
+test("translateBlocks: 認証エラーはリトライせず即座に中断する", async () => {
   const blocks = [
     makeBlock("b1", "first paragraph"),
     makeBlock("b2", "second paragraph"),
@@ -367,7 +368,7 @@ Deno.test("translateBlocks: 認証エラーはリトライせず即座に中断�
   assertEquals(calls, 1);
 });
 
-Deno.test("isJapaneseTarget: 日本語ラベル/コードを判定する", () => {
+test("isJapaneseTarget: 日本語ラベル/コードを判定する", () => {
   assertEquals(isJapaneseTarget("日本語"), true);
   assertEquals(isJapaneseTarget("日本語 (学術)"), true);
   assertEquals(isJapaneseTarget("ja"), true);
@@ -376,7 +377,7 @@ Deno.test("isJapaneseTarget: 日本語ラベル/コードを判定する", () =>
   assertEquals(isJapaneseTarget("中文"), false);
 });
 
-Deno.test("isGlossaryCapable: 用語集対応の翻訳器のみ true を返す", () => {
+test("isGlossaryCapable: 用語集対応の翻訳器のみ true を返す", () => {
   const base: Translator = {
     translate: async () => "",
     usage: () => ({ input: 0, output: 0, total: 0, costTotal: 0 }),
@@ -390,7 +391,7 @@ Deno.test("isGlossaryCapable: 用語集対応の翻訳器のみ true を返す",
   assert(isGlossaryCapable(withGlossary), "用語集対応は true");
 });
 
-Deno.test("translateBlocks retries placeholder loss and recovers", async () => {
+test("translateBlocks retries placeholder loss and recovers", async () => {
   const blocks = [makeBlock("b1", "Sampled from AISHELL-3 dataset [17].")];
   let calls = 0;
   const translator: Translator = {
@@ -415,7 +416,7 @@ Deno.test("translateBlocks retries placeholder loss and recovers", async () => {
   assert(calls >= 2, `expected retry, got ${calls} calls`);
 });
 
-Deno.test("translateBlocks appends persistently missing placeholders at the end", async () => {
+test("translateBlocks appends persistently missing placeholders at the end", async () => {
   const blocks = [makeBlock("b1", "Sampled from AISHELL-3 dataset [17].")];
   const translator: Translator = {
     async translate(): Promise<string> {
@@ -438,7 +439,7 @@ Deno.test("translateBlocks appends persistently missing placeholders at the end"
   assertEquals(blocks[0].warnings?.[0].includes("文末に補完"), true);
 });
 
-Deno.test("buildTranslationUserPrompt: 文脈を添え、繰り返さないよう指示する", () => {
+test("buildTranslationUserPrompt: 文脈を添え、繰り返さないよう指示する", () => {
   const user = buildTranslationUserPrompt(
     "We propose a method.",
     "日本語",
@@ -450,7 +451,7 @@ Deno.test("buildTranslationUserPrompt: 文脈を添え、繰り返さないよ�
   assertEquals(user.includes("do not translate or repeat"), true);
 });
 
-Deno.test("looksUntranslated: 英語段落が英語のまま返されたら検出する", () => {
+test("looksUntranslated: 英語段落が英語のまま返されたら検出する", () => {
   const source = "This paragraph has enough English words to translate.";
   assertEquals(looksUntranslated(source, source, "日本語"), true);
   assertEquals(
@@ -468,7 +469,7 @@ Deno.test("looksUntranslated: 英語段落が英語のまま返されたら検�
   assertEquals(looksUntranslated(source, source, "English"), false);
 });
 
-Deno.test("translateBlocks: 原文がそのまま返された応答はリトライし、文脈を渡す", async () => {
+test("translateBlocks: 原文がそのまま返された応答はリトライし、文脈を渡す", async () => {
   const source = "This paragraph has enough English words to translate.";
   const blocks = [makeBlock("b1", source)];
   class EchoThenTranslate implements Translator {

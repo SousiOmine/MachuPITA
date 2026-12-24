@@ -6,7 +6,8 @@ import {
   rgb,
 } from "@cantoo/pdf-lib";
 import * as fontkitModule from "fontkit";
-import { join } from "@std/path";
+import { join } from "node:path";
+import { readFile } from "node:fs/promises";
 import { PROJECT_ROOT } from "../settings.ts";
 import type { Block, PageLayout } from "./types.ts";
 import { normalizeMathAlphanumerics } from "./text.ts";
@@ -75,10 +76,10 @@ function hasCJK(text: string): boolean {
 async function loadFontBytes(file: string): Promise<Uint8Array> {
   const path = join(FONT_DIR, file);
   try {
-    return new Uint8Array(await Deno.readFile(path));
+    return new Uint8Array(await readFile(path));
   } catch {
     throw new Error(
-      `フォント ${file} が見つかりません。deno task setup:fonts を実行してください (${path})`,
+      `フォント ${file} が見つかりません。bun run setup:fonts を実行してください (${path})`,
     );
   }
 }

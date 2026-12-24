@@ -1,4 +1,5 @@
-import { dirname, join } from "@std/path";
+import { dirname, join } from "node:path";
+import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import type {
   AuthOperationOptions,
   Credential,
@@ -18,19 +19,19 @@ export class FileCredentialStore implements CredentialStore {
 
   async #readAll(): Promise<StoreShape> {
     try {
-      return JSON.parse(await Deno.readTextFile(this.#path)) as StoreShape;
+      return JSON.parse(await readFile(this.#path, "utf8")) as StoreShape;
     } catch {
       return {};
     }
   }
 
   async #writeAll(shape: StoreShape): Promise<void> {
-    await Deno.mkdir(dirname(this.#path), { recursive: true });
+    await mkdir(dirname(this.#path), { recursive: true });
     const tmp = this.#path + ".tmp";
-    await Deno.writeTextFile(tmp, JSON.stringify(shape, null, 2));
-    await Deno.rename(tmp, this.#path);
+    await writeFile(tmp, JSON.stringify(shape, null, 2));
+    await rename(tmp, this.#path);
     try {
-      await Deno.chmod(this.#path, 0o600);
+      await chmod(this.#path, 0o600);
     } catch {
       /* Windows ignores */
     }

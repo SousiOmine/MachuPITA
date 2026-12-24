@@ -1,4 +1,6 @@
-import { join } from "@std/path";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { copyFile, mkdir, mkdtemp } from "node:fs/promises";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { FauxEchoTranslator, PiTranslator } from "../engine/core/translate.ts";
 import { resolveTargetLanguageLabel, runPipeline } from "../engine/jobs.ts";
@@ -84,7 +86,7 @@ export function startTranslate(
         request.options.targetLanguageFree,
       );
       await runPipeline(
-        await Deno.makeTempDir({ prefix: "machupita-job-" }),
+        await mkdtemp(join(tmpdir(), "machupita-job-")),
         job,
         signal,
         emit,
@@ -115,7 +117,7 @@ export async function copyArtifacts(
   outDir: string,
   include?: TranslateArtifactSelection,
 ): Promise<TranslateResult> {
-  await Deno.mkdir(outDir, { recursive: true });
+  await mkdir(outDir, { recursive: true });
   const snap = handle.snapshot();
   if (!snap) return {};
   const base = snap.fileName.replace(/\.[^/.]+$/, "") || "translated";
@@ -132,7 +134,7 @@ export async function copyArtifacts(
     const src = ctx.jobs.artifactPath(handle.id, kind);
     if (!src) continue;
     const dest = join(outDir, name);
-    await Deno.copyFile(src, dest);
+    await copyFile(src, dest);
     result[kind] = dest;
   }
   return result;

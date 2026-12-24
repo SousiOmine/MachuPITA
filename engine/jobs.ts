@@ -1,4 +1,5 @@
-import { join } from "@std/path";
+import { join } from "node:path";
+import { mkdir, writeFile } from "node:fs/promises";
 import { extractPages } from "./core/extract.ts";
 import { analyzePage } from "./core/layout.ts";
 import { classifyBlocks } from "./core/classify.ts";
@@ -279,10 +280,10 @@ export async function runPipeline(
   emit: (event: JobEvent) => void,
   createTranslator: () => Promise<Translator>,
 ): Promise<void> {
-  await Deno.mkdir(jobDir, { recursive: true });
+  await mkdir(jobDir, { recursive: true });
   job.dir = jobDir;
   const originalPath = join(job.dir, "original.pdf");
-  await Deno.writeFile(originalPath, job.sourceBytes);
+  await writeFile(originalPath, job.sourceBytes);
   job.artifacts.original = originalPath;
 
   const setStage = (stage: JobStage) => {
@@ -381,13 +382,13 @@ export async function runPipeline(
     emit({ type: "warning", payload: warning });
   }
   const monoPath = join(job.dir, "translated.pdf");
-  await Deno.writeFile(monoPath, monoBytes);
+  await writeFile(monoPath, monoBytes);
   job.artifacts.mono = monoPath;
 
   if (job.options.outputFormat === "dual") {
     const dualBytes = await buildDualPdf(job.sourceBytes, monoBytes);
     const dualPath = join(job.dir, "bilingual.pdf");
-    await Deno.writeFile(dualPath, dualBytes);
+    await writeFile(dualPath, dualBytes);
     job.artifacts.dual = dualPath;
   }
 
@@ -421,7 +422,7 @@ export async function runPipeline(
     })),
   };
   const sidecarPath = join(job.dir, "sidecar.json");
-  await Deno.writeTextFile(sidecarPath, JSON.stringify(sidecar));
+  await writeFile(sidecarPath, JSON.stringify(sidecar));
   job.artifacts.sidecar = sidecarPath;
 
   for (const block of translatable) {

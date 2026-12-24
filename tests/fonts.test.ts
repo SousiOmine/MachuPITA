@@ -1,5 +1,7 @@
-import { assert, assertEquals } from "@std/assert";
-import { join } from "@std/path";
+import { assert, assertEquals, test } from "./assert.ts";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import * as fontkitModule from "fontkit";
 import {
   convertToTrueTypeIfNeeded,
@@ -233,7 +235,7 @@ async function buildWoff(): Promise<Uint8Array> {
 
 // ---------------------------------------------------------------------------
 
-Deno.test("isWoff detects WOFF and WOFF2 signatures", () => {
+test("isWoff detects WOFF and WOFF2 signatures", () => {
   assertEquals(isWoff(new Uint8Array([0x77, 0x4f, 0x46, 0x46, 1, 2, 3])), true); // wOFF
   assertEquals(isWoff(new Uint8Array([0x77, 0x4f, 0x46, 0x32, 1, 2, 3])), true); // wOF2
   assertEquals(isWoff(new Uint8Array([0, 1, 0, 0, 1, 2, 3])), false); // sfnt
@@ -242,7 +244,7 @@ Deno.test("isWoff detects WOFF and WOFF2 signatures", () => {
   assertEquals(isWoff(new Uint8Array([0x74, 0x72, 0x75, 0x65])), false); // 'true'
 });
 
-Deno.test("convertWoffToTtf converts to a usable TrueType font", async () => {
+test("convertWoffToTtf converts to a usable TrueType font", async () => {
   const woff = await buildWoff();
   assertEquals(isWoff(woff), true);
 
@@ -264,23 +266,23 @@ Deno.test("convertWoffToTtf converts to a usable TrueType font", async () => {
   assert(subset.encode().length > 0);
 });
 
-Deno.test("convertToTrueTypeIfNeeded converts WOFF, skips TTF and missing", async () => {
-  const dir = await Deno.makeTempDir();
+test("convertToTrueTypeIfNeeded converts WOFF, skips TTF and missing", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "machupita-fonts-test-"));
   try {
     const target: FontTarget = { family: "X", weight: "400", out: "x.ttf" };
     const path = join(dir, target.out);
     // ファイルが無い場合は false
     assertEquals(await convertToTrueTypeIfNeeded(dir, target), false);
     // 真性 TTF は対象外
-    await Deno.writeFile(path, new Uint8Array([0, 1, 0, 0, 1, 2, 3]));
+    await writeFile(path, new Uint8Array([0, 1, 0, 0, 1, 2, 3]));
     assertEquals(await convertToTrueTypeIfNeeded(dir, target), false);
     // WOFF は変換され、中身が TTF になる
-    await Deno.writeFile(path, await buildWoff());
+    await writeFile(path, await buildWoff());
     assertEquals(await convertToTrueTypeIfNeeded(dir, target), true);
-    const after = await Deno.readFile(path);
+    const after = await readFile(path);
     assertEquals(isWoff(after), false);
     assertEquals([...after.slice(0, 4)], [0, 1, 0, 0]);
   } finally {
-    await Deno.remove(dir, { recursive: true });
+    await rm(dir, { recursive: true, force: true });
   }
 });

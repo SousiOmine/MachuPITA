@@ -1,4 +1,4 @@
-import { assertEquals } from "@std/assert";
+import { assertEquals, test } from "./assert.ts";
 import { buildBlockContexts, JobManager } from "../engine/jobs.ts";
 import type { Block, PageLayout } from "../engine/core/types.ts";
 import type { JobEvent, JobOptionsPayload } from "../engine/jobs.ts";
@@ -27,7 +27,7 @@ async function waitForStage(
   }
 }
 
-Deno.test("JobManager: done まで状態遷移し成果物パスを公開する", async () => {
+test("JobManager: done まで状態遷移し成果物パスを公開する", async () => {
   const mgr = new JobManager();
   const snap = mgr.create(
     "a.pdf",
@@ -45,7 +45,7 @@ Deno.test("JobManager: done まで状態遷移し成果物パスを公開する"
   assertEquals(s?.hasMono, false);
 });
 
-Deno.test("JobManager: runner が throw すると error になる", async () => {
+test("JobManager: runner が throw すると error になる", async () => {
   const mgr = new JobManager();
   const snap = mgr.create(
     "a.pdf",
@@ -59,7 +59,7 @@ Deno.test("JobManager: runner が throw すると error になる", async () => 
   assertEquals(mgr.get(snap.id)?.error, "boom");
 });
 
-Deno.test("JobManager: AbortError は cancelled になる", async () => {
+test("JobManager: AbortError は cancelled になる", async () => {
   const mgr = new JobManager();
   const snap = mgr.create(
     "a.pdf",
@@ -82,7 +82,7 @@ Deno.test("JobManager: AbortError は cancelled になる", async () => {
   assertEquals(mgr.get(snap.id)?.stage, "cancelled");
 });
 
-Deno.test("JobManager: subscribe した購読者にイベントが届く", async () => {
+test("JobManager: subscribe した購読者にイベントが届く", async () => {
   const mgr = new JobManager();
   const events: JobEvent[] = [];
   const snap = mgr.create(
@@ -108,7 +108,7 @@ Deno.test("JobManager: subscribe した購読者にイベントが届く", async
   );
 });
 
-Deno.test("JobManager: arts を設定すると artifactPath で取得できる", async () => {
+test("JobManager: arts を設定すると artifactPath で取得できる", async () => {
   const mgr = new JobManager();
   const snap = mgr.create(
     "a.pdf",
@@ -124,7 +124,7 @@ Deno.test("JobManager: arts を設定すると artifactPath で取得できる",
   assertEquals(mgr.get(snap.id)?.hasMono, true);
 });
 
-Deno.test("JobManager: 存在しないIDの参照は undefined / false を返す", () => {
+test("JobManager: 存在しないIDの参照は undefined / false を返す", () => {
   const mgr = new JobManager();
   assertEquals(mgr.get("nope"), undefined);
   assertEquals(mgr.cancel("nope"), false);
@@ -156,7 +156,7 @@ function ctxBlock(
   };
 }
 
-Deno.test("buildBlockContexts: タイトルと節見出しを段落の文脈にする", () => {
+test("buildBlockContexts: タイトルと節見出しを段落の文脈にする", () => {
   const layout: PageLayout = {
     pageNumber: 1,
     width: 612,

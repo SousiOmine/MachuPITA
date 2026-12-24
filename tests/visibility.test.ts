@@ -1,4 +1,4 @@
-import { assertEquals } from "@std/assert";
+import { assertEquals, test } from "./assert.ts";
 import { getResolvedPDFJS } from "unpdf";
 import {
   analyzePagePaint,
@@ -17,7 +17,7 @@ function mockPage(
   };
 }
 
-Deno.test("findInvisibleTextOrigins: クリップ領域外のテキスト原点を検出する", async () => {
+test("findInvisibleTextOrigins: クリップ領域外のテキスト原点を検出する", async () => {
   const pdfjs = await getResolvedPDFJS();
   const OPS = pdfjs.OPS as Record<string, number>;
   // クリップ領域は原点(100,100)-(200,200)。テキストは原点(0,0)で領域外。
@@ -37,7 +37,7 @@ Deno.test("findInvisibleTextOrigins: クリップ領域外のテキスト原点�
   assertEquals(origins[0].y, 0);
 });
 
-Deno.test("findInvisibleTextOrigins: クリップ内のテキストは検出しない", async () => {
+test("findInvisibleTextOrigins: クリップ内のテキストは検出しない", async () => {
   const pdfjs = await getResolvedPDFJS();
   const OPS = pdfjs.OPS as Record<string, number>;
   // クリップ領域(100,100)-(200,200)の内側(150,150)にテキストを描く。
@@ -55,7 +55,7 @@ Deno.test("findInvisibleTextOrigins: クリップ内のテキストは検出し�
   assertEquals(origins.length, 0);
 });
 
-Deno.test("findInvisibleTextOrigins: 非表示レンダリングモード(3)を検出する", async () => {
+test("findInvisibleTextOrigins: 非表示レンダリングモード(3)を検出する", async () => {
   const pdfjs = await getResolvedPDFJS();
   const OPS = pdfjs.OPS as Record<string, number>;
   const page = mockPage(
@@ -66,7 +66,7 @@ Deno.test("findInvisibleTextOrigins: 非表示レンダリングモード(3)を�
   assertEquals(origins.length, 1);
 });
 
-Deno.test("findInvisibleTextOrigins: 白塗りテキストを検出する", async () => {
+test("findInvisibleTextOrigins: 白塗りテキストを検出する", async () => {
   const pdfjs = await getResolvedPDFJS();
   const OPS = pdfjs.OPS as Record<string, number>;
   const page = mockPage(
@@ -77,7 +77,7 @@ Deno.test("findInvisibleTextOrigins: 白塗りテキストを検出する", asyn
   assertEquals(origins.length, 1);
 });
 
-Deno.test("findInvisibleTextOrigins: 通常テキストは検出しない", async () => {
+test("findInvisibleTextOrigins: 通常テキストは検出しない", async () => {
   const pdfjs = await getResolvedPDFJS();
   const OPS = pdfjs.OPS as Record<string, number>;
   const page = mockPage(
@@ -88,7 +88,7 @@ Deno.test("findInvisibleTextOrigins: 通常テキストは検出しない", asyn
   assertEquals(origins.length, 0);
 });
 
-Deno.test("findInvisibleTextOrigins: エラー時は空配列を返す(除外なしで続行)", async () => {
+test("findInvisibleTextOrigins: エラー時は空配列を返す(除外なしで続行)", async () => {
   const page = {
     getOperatorList: async () => {
       throw new Error("op list unavailable");
@@ -98,7 +98,7 @@ Deno.test("findInvisibleTextOrigins: エラー時は空配列を返す(除外な
   assertEquals(origins.length, 0);
 });
 
-Deno.test("analyzePagePaint: 後から塗られた矩形に覆われたテキストを不可視にする", async () => {
+test("analyzePagePaint: 後から塗られた矩形に覆われたテキストを不可視にする", async () => {
   const pdfjs = await getResolvedPDFJS();
   const OPS = pdfjs.OPS as Record<string, number>;
   const page = mockPage(
@@ -122,7 +122,7 @@ Deno.test("analyzePagePaint: 後から塗られた矩形に覆われたテキス
   assertEquals(origins[0], { x: 10, y: 10 });
 });
 
-Deno.test("analyzePagePaint: 色帯の上の白文字は可視とし、色を記録する", async () => {
+test("analyzePagePaint: 色帯の上の白文字は可視とし、色を記録する", async () => {
   const pdfjs = await getResolvedPDFJS();
   const OPS = pdfjs.OPS as Record<string, number>;
   const page = mockPage(
@@ -149,7 +149,7 @@ Deno.test("analyzePagePaint: 色帯の上の白文字は可視とし、色を記
   assertEquals(styles[0].backgroundColor.b, 0.6);
 });
 
-Deno.test("analyzePagePaint: 同一位置に訳文を描き直した場合は消さない", async () => {
+test("analyzePagePaint: 同一位置に訳文を描き直した場合は消さない", async () => {
   const pdfjs = await getResolvedPDFJS();
   const OPS = pdfjs.OPS as Record<string, number>;
   const page = mockPage(

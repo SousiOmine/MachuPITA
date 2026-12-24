@@ -1,4 +1,4 @@
-import { assert, assertEquals, assertFalse } from "@std/assert";
+import { assert, assertEquals, assertFalse, test } from "./assert.ts";
 import {
   buildTranslationChains,
   continuesParagraph,
@@ -32,7 +32,7 @@ function makeBlock(
   };
 }
 
-Deno.test("continuesParagraph: 文末で切れず小文字で続く段落を連結対象にする", () => {
+test("continuesParagraph: 文末で切れず小文字で続く段落を連結対象にする", () => {
   const a = makeBlock(
     "a",
     "Mori and Kikuchi (2020) defined screams as vocal affect bursts that occur spontaneously (not",
@@ -46,7 +46,7 @@ Deno.test("continuesParagraph: 文末で切れず小文字で続く段落を連�
   assert(continuesParagraph(a, b));
 });
 
-Deno.test("continuesParagraph: 文末記号で終わる段落は連結しない", () => {
+test("continuesParagraph: 文末記号で終わる段落は連結しない", () => {
   const a = makeBlock(
     "a",
     "This paragraph ends with a full stop, so it continues nowhere.",
@@ -60,7 +60,7 @@ Deno.test("continuesParagraph: 文末記号で終わる段落は連結しない"
   assertFalse(continuesParagraph(a, b));
 });
 
-Deno.test("continuesParagraph: 次ページが大文字始まりなら別段落とみなす", () => {
+test("continuesParagraph: 次ページが大文字始まりなら別段落とみなす", () => {
   const a = makeBlock(
     "a",
     "the paragraph continues to the bottom of the page and stops",
@@ -70,7 +70,7 @@ Deno.test("continuesParagraph: 次ページが大文字始まりなら別段落�
   assertFalse(continuesParagraph(a, b));
 });
 
-Deno.test("buildTranslationChains: ページ末と次ページ先頭だけをつなぐ", () => {
+test("buildTranslationChains: ページ末と次ページ先頭だけをつなぐ", () => {
   const p1a = makeBlock("p1a", "First paragraph ends here.", 1);
   const p1b = makeBlock(
     "p1b",
@@ -88,21 +88,21 @@ Deno.test("buildTranslationChains: ページ末と次ページ先頭だけをつ
   assertEquals(chains[1].map((b) => b.id), ["p1b", "p2a"]);
 });
 
-Deno.test("splitChainTranslation: 比率に近い句点で分ける", () => {
+test("splitChainTranslation: 比率に近い句点で分ける", () => {
   const text = "前半の文である。後半の文であり、続きがある。";
   const [a, b] = splitChainTranslation(text, 0.4);
   assertEquals(a, "前半の文である。");
   assert(b.startsWith("後半の文"));
 });
 
-Deno.test("splitChainTranslation: 句点がなければ読点で分ける", () => {
+test("splitChainTranslation: 句点がなければ読点で分ける", () => {
   const text = "前半の長い節があり、後半の節がここに続いている";
   const [a, b] = splitChainTranslation(text, 0.5);
   assert(a.endsWith("、"));
   assert(b.startsWith("後半"));
 });
 
-Deno.test("mergeChainText: 原文を空白で連結する", () => {
+test("mergeChainText: 原文を空白で連結する", () => {
   const chain = [
     makeBlock("a", "first part (not", 1),
     makeBlock("b", "deliberately).", 2),
@@ -110,7 +110,7 @@ Deno.test("mergeChainText: 原文を空白で連結する", () => {
   assertEquals(mergeChainText(chain), "first part (not deliberately).");
 });
 
-Deno.test("buildTranslationChains: 同じページの段末と次段先頭をつなぐ", () => {
+test("buildTranslationChains: 同じページの段末と次段先頭をつなぐ", () => {
   const a = makeBlock(
     "a",
     "We performed our experiments on the standard split of the LJ Speech dataset (a female US English native speaker reading public-domain",
@@ -128,7 +128,7 @@ Deno.test("buildTranslationChains: 同じページの段末と次段先頭をつ
   assertEquals(chains[0].map((x) => x.id), ["a", "b"]);
 });
 
-Deno.test("buildTranslationChains: 同じ段に次の本文があれば次段とつながない", () => {
+test("buildTranslationChains: 同じ段に次の本文があれば次段とつながない", () => {
   const a = makeBlock(
     "a",
     "We performed our experiments on the standard split of the LJ Speech dataset (a female US English native speaker reading public-domain",

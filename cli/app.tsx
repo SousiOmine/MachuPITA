@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Box, SelectInput, Text, useApp } from "@deno-ink/core";
-import type { SelectInputItem } from "@deno-ink/core";
+import { Box, SelectInput, Text, useApp } from "./ink.tsx";
+import type { SelectInputItem } from "./ink.tsx";
 import { AuthScreen } from "./auth-screen.tsx";
 import { ModelScreen } from "./model-screen.tsx";
 import { SettingsScreen } from "./settings-screen.tsx";

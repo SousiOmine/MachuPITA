@@ -26,7 +26,7 @@ import { FileCredentialStore } from "./store.ts";
 
 /**
  * v1 で対応するプロバイダのファクトリのみ登録する。
- * `providers/all` ではなく個別ファクトリを import することで、`deno compile`
+ * `providers/all` ではなく個別ファクトリを import することで、`bun build --compile`
  * 時のバンドルサイズ増大を抑える(SPEC §4 / 実装メモ §3a 参照)。
  * プロバイダを追加する場合はここにファクトリを足すだけでよい。
  */

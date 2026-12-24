@@ -1,8 +1,8 @@
-import { assertEquals } from "@std/assert";
+import { assertEquals, test } from "./assert.ts";
 import { extractPages } from "../engine/core/extract.ts";
 import { createFixturePdf } from "./helpers.ts";
 
-Deno.test("extract: 太字フォントの太字フラグと実フォント名を取り出す", async () => {
+test("extract: 太字フォントの太字フラグと実フォント名を取り出す", async () => {
   const bytes = await createFixturePdf([
     [
       { x: 72, y: 740, text: "Bold Heading", size: 18, font: "bold" },

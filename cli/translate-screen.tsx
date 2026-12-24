@@ -8,9 +8,10 @@ import {
   TextInput,
   useApp,
   useInput,
-} from "@deno-ink/core";
-import type { SelectInputItem } from "@deno-ink/core";
-import { basename } from "@std/path";
+} from "./ink.tsx";
+import type { SelectInputItem } from "./ink.tsx";
+import { basename } from "node:path";
+import { readFile } from "node:fs/promises";
 import { LANGUAGE_PRESETS } from "../engine/settings.ts";
 import type { OutputFormat } from "../engine/settings.ts";
 import type { JobOptionsPayload, JobSnapshot } from "../engine/jobs.ts";
@@ -192,7 +193,7 @@ export function TranslateSetupScreen({
             return;
           }
           try {
-            const bytes = await Deno.readFile(filePath);
+            const bytes = await readFile(filePath);
             const s = await ctx.settings.get();
             const options: JobOptionsPayload = {
               targetLanguage: lang === "free" ? "free" : lang,

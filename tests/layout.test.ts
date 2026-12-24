@@ -1,4 +1,4 @@
-import { assertEquals } from "@std/assert";
+import { assertEquals, test } from "./assert.ts";
 import {
   analyzePage,
   buildLines,
@@ -28,7 +28,7 @@ function item(
   };
 }
 
-Deno.test("buildLines groups items on the same baseline", () => {
+test("buildLines groups items on the same baseline", () => {
   const lines = buildLines([
     item("Hello", 72, 700),
     item("world", 110, 700),
@@ -39,7 +39,7 @@ Deno.test("buildLines groups items on the same baseline", () => {
   assertEquals(lines[1].text, "second line");
 });
 
-Deno.test("buildLines sorts top to bottom", () => {
+test("buildLines sorts top to bottom", () => {
   const lines = buildLines([
     item("lower", 72, 600),
     item("upper", 72, 640),
@@ -67,7 +67,7 @@ function line(
   };
 }
 
-Deno.test("groupParagraphs merges consecutive lines into one paragraph", () => {
+test("groupParagraphs merges consecutive lines into one paragraph", () => {
   const groups = groupParagraphs([
     line("first line of paragraph text here", 72, 700),
     line("second line continues the thought", 72, 685),
@@ -76,7 +76,7 @@ Deno.test("groupParagraphs merges consecutive lines into one paragraph", () => {
   assertEquals(groups.length, 1);
 });
 
-Deno.test("groupParagraphs splits on large vertical gaps", () => {
+test("groupParagraphs splits on large vertical gaps", () => {
   const groups = groupParagraphs([
     line("end of first paragraph block here", 72, 700),
     line("start of second paragraph block", 72, 650),
@@ -84,7 +84,7 @@ Deno.test("groupParagraphs splits on large vertical gaps", () => {
   assertEquals(groups.length, 2);
 });
 
-Deno.test("groupParagraphs は図の目盛り文字が混ざっても本文を段落にまとめる", () => {
+test("groupParagraphs は図の目盛り文字が混ざっても本文を段落にまとめる", () => {
   // 図の目盛りは行数が多く行間も狭い。全行の中央値で行間を決めると本文の
   // 行間より小さくなり、本文が1行ずつに分割される。
   const body = Array.from(
@@ -101,7 +101,7 @@ Deno.test("groupParagraphs は図の目盛り文字が混ざっても本文を�
   assertEquals(bodyGroup?.length, 3);
 });
 
-Deno.test("detectColumns finds two columns when a wide gap exists", () => {
+test("detectColumns finds two columns when a wide gap exists", () => {
   const left = [1, 2, 3, 4].map((i) =>
     line(`left col line number ${i}`, 60, 700 - i * 15, 10)
   );
@@ -112,7 +112,7 @@ Deno.test("detectColumns finds two columns when a wide gap exists", () => {
   assertEquals(columns.length, 2);
 });
 
-Deno.test("detectColumns ignores full-width title and running header", () => {
+test("detectColumns ignores full-width title and running header", () => {
   const left = Array.from(
     { length: 12 },
     (_, i) => line(`left column body line ${i}`, 42, 600 - i * 12, 10, 0.9),
@@ -140,7 +140,7 @@ Deno.test("detectColumns ignores full-width title and running header", () => {
   assertEquals(columns[0].x1 > 249 && columns[0].x1 < 305, true);
 });
 
-Deno.test("analyzePage keeps paragraphs inside their detected columns", () => {
+test("analyzePage keeps paragraphs inside their detected columns", () => {
   const items: TextItemBox[] = [];
   for (let i = 0; i < 8; i++) {
     items.push(item(`Left paragraph line ${i}`, 42, 600 - i * 12, 10));
@@ -168,7 +168,7 @@ Deno.test("analyzePage keeps paragraphs inside their detected columns", () => {
   assertEquals(leftBlock?.originalText.includes("Right paragraph"), false);
 });
 
-Deno.test("analyzePage は左右の段の行が同じベースラインでも段を分ける", () => {
+test("analyzePage は左右の段の行が同じベースラインでも段を分ける", () => {
   // 2段組の本文で左右の行が同じ y に載り、段間の空きが語間より広いだけの
   // ページ。1行に融合すると本文が全幅に流れて重なる。
   const items: TextItemBox[] = [];
@@ -201,7 +201,7 @@ Deno.test("analyzePage は左右の段の行が同じベースラインでも段
   }
 });
 
-Deno.test("buildLines attaches superscript items to the main line", () => {
+test("buildLines attaches superscript items to the main line", () => {
   // 上付きの ∗ (小フォント・ベースラインより上) は名前と同じ行に取り込まれる
   const lines = buildLines([
     item("Ashish Vaswani", 132, 700, 10),
@@ -211,7 +211,7 @@ Deno.test("buildLines attaches superscript items to the main line", () => {
   assertEquals(lines[0].text, "Ashish Vaswani\u2217");
 });
 
-Deno.test("buildLines は上付き片を前の行ではなく本来の行へ付ける", () => {
+test("buildLines は上付き片を前の行ではなく本来の行へ付ける", () => {
   // p21 の ANOVA 段落。上付きの -16 と η の 2 が、直前行の corpus の後ろに
   // 吸着していた。上付きは本来の行と同じベースラインの少し上にある。
   const withWidth = (
@@ -253,7 +253,7 @@ Deno.test("buildLines は上付き片を前の行ではなく本来の行へ付�
   );
 });
 
-Deno.test("assembleLine splits grid rows into cells at large gaps", () => {
+test("assembleLine splits grid rows into cells at large gaps", () => {
   // 著者グリッドの1行: 名前と名前の間に大きい余白がある
   const lines = buildLines([
     item("Ashish Vaswani", 132, 700, 10),
@@ -268,7 +268,7 @@ Deno.test("assembleLine splits grid rows into cells at large gaps", () => {
   assertEquals(cells[2].text, "Niki Parmar");
 });
 
-Deno.test("analyzePage keeps grid cells as separate blocks", () => {
+test("analyzePage keeps grid cells as separate blocks", () => {
   const page: ExtractedPage = {
     pageNumber: 1,
     width: 612,
@@ -303,7 +303,7 @@ Deno.test("analyzePage keeps grid cells as separate blocks", () => {
   assertEquals(body?.includes("line two"), true);
 });
 
-Deno.test("buildLines は LaTeX 系の太字書体名を太字として扱う", () => {
+test("buildLines は LaTeX 系の太字書体名を太字として扱う", () => {
   const mk = (fontName: string, y: number) => ({
     ...item("Heading", 72, y, 12),
     fontName,
@@ -316,7 +316,7 @@ Deno.test("buildLines は LaTeX 系の太字書体名を太字として扱う", 
   assertEquals(lines.map((l) => l.bold), [true, true, false]);
 });
 
-Deno.test("buildLines は PDF 由来の太字フラグをフォント名より優先する", () => {
+test("buildLines は PDF 由来の太字フラグをフォント名より優先する", () => {
   const lines = buildLines([
     { ...item("Flagged bold", 72, 700, 12), fontName: "Helvetica", bold: true },
     {
@@ -328,7 +328,7 @@ Deno.test("buildLines は PDF 由来の太字フラグをフォント名より�
   assertEquals(lines.map((l) => l.bold), [true, false]);
 });
 
-Deno.test("groupParagraphs は箇条書きの行で段落を分ける", () => {
+test("groupParagraphs は箇条書きの行で段落を分ける", () => {
   const lines = groupParagraphs([
     line("• First item", 72, 700),
     line("• Second item", 72, 685),
@@ -338,14 +338,14 @@ Deno.test("groupParagraphs は箇条書きの行で段落を分ける", () => {
   assertEquals(lines[0][0].text, "• First item");
 });
 
-Deno.test("groupParagraphs は箇条書きの折り返し行を記号の字下げで分割しない", () => {
+test("groupParagraphs は箇条書きの折り返し行を記号の字下げで分割しない", () => {
   const bullet = line("• A long item", 72, 700);
   const cont = line("continued on the next line", 90, 685);
   const lines = groupParagraphs([bullet, cont], 0);
   assertEquals(lines.length, 1);
 });
 
-Deno.test("analyzePage は日本語の折り返し行を空白なしで連結する", () => {
+test("analyzePage は日本語の折り返し行を空白なしで連結する", () => {
   const page: ExtractedPage = {
     pageNumber: 1,
     width: 595,
@@ -360,7 +360,7 @@ Deno.test("analyzePage は日本語の折り返し行を空白なしで連結す
   assertEquals(layout.blocks[0].originalText, "これは日本語の文章です。");
 });
 
-Deno.test("buildLines は分離したアクセント記号を合成文字に直す", () => {
+test("buildLines は分離したアクセント記号を合成文字に直す", () => {
   const lines = buildLines([
     item("Alku, P., B¨", 72, 700),
     item("ackstr¨", 72 + 57, 700),
@@ -370,7 +370,7 @@ Deno.test("buildLines は分離したアクセント記号を合成文字に直�
   assertEquals(lines[0].text, "Alku, P., Bäckström, T.");
 });
 
-Deno.test("buildLines はアクセント記号を後続する母音に付ける", () => {
+test("buildLines はアクセント記号を後続する母音に付ける", () => {
   const lines = buildLines([
     item("Schr¨", 72, 700),
     item("oder", 72 + 24, 700),
@@ -381,7 +381,7 @@ Deno.test("buildLines はアクセント記号を後続する母音に付ける"
   assertEquals(lines[1].text, "Calzada and Socoría");
 });
 
-Deno.test("buildLines は句読点の前に空白を入れない", () => {
+test("buildLines は句読点の前に空白を入れない", () => {
   const lines = buildLines([
     item("Calzada and Socor´", 72, 700),
     item("o", 72 + 84, 700),
@@ -409,7 +409,7 @@ function justifiedLine(
   };
 }
 
-Deno.test("groupParagraphs は本文の字下げを段落の開始として分ける", () => {
+test("groupParagraphs は本文の字下げを段落の開始として分ける", () => {
   // 両端揃えの本文。字下げ行も右端はそろうため、中央揃えと誤判定しない。
   const lines = groupParagraphs([
     justifiedLine("previous paragraph last line ends here.", 72, 700, 222),
@@ -423,7 +423,7 @@ Deno.test("groupParagraphs は本文の字下げを段落の開始として分�
   ]);
 });
 
-Deno.test("groupParagraphs は参考文献のぶら下げインデントの折り返しを分けない", () => {
+test("groupParagraphs は参考文献のぶら下げインデントの折り返しを分けない", () => {
   const lines = groupParagraphs([
     justifiedLine("[3] A. Author, “Title of the work", 58, 700, 218),
     justifiedLine("and more,” in Proc. 2023.", 73, 687, 218),
@@ -435,7 +435,7 @@ Deno.test("groupParagraphs は参考文献のぶら下げインデントの折�
   assertEquals(lines[1][0].text.startsWith("[4]"), true);
 });
 
-Deno.test("groupParagraphs はイニシャルで終わる文献行の折り返しを分けない", () => {
+test("groupParagraphs はイニシャルで終わる文献行の折り返しを分けない", () => {
   const lines = groupParagraphs([
     justifiedLine("[17] Y. Ren, Y. Ruan, X. Tan, and T.-Y.", 58, 700, 218),
     justifiedLine("Liu, “FastSpeech,” in Proc. NeurIPS.", 73, 687, 218),

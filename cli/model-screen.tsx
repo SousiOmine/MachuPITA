@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Box, SelectInput, Spinner, Text, useInput } from "@deno-ink/core";
+import { Box, SelectInput, Spinner, Text, useInput } from "./ink.tsx";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type { AppCtx } from "./context.ts";
 import { matchesNameOrId } from "./filter.ts";

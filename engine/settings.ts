@@ -1,6 +1,7 @@
-import { dirname, fromFileUrl, join } from "@std/path";
+import { dirname, join } from "node:path";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 
-export const PROJECT_ROOT = join(dirname(fromFileUrl(import.meta.url)), "..");
+export const PROJECT_ROOT = join(import.meta.dir, "..");
 
 export interface AppPaths {
   dataDir: string;
@@ -8,9 +9,9 @@ export interface AppPaths {
 }
 
 export function resolveAppPaths(dataDirOverride?: string): AppPaths {
-  const home = Deno.env.get("USERPROFILE") ?? Deno.env.get("HOME") ?? ".";
-  const base = Deno.env.get("APPDATA") ??
-    Deno.env.get("XDG_CONFIG_HOME") ??
+  const home = process.env.USERPROFILE ?? process.env.HOME ?? ".";
+  const base = process.env.APPDATA ??
+    process.env.XDG_CONFIG_HOME ??
     join(home, ".config");
   return {
     dataDir: dataDirOverride ?? join(base, "machupita"),
@@ -67,7 +68,7 @@ export class SettingsStore {
   async get(): Promise<Settings> {
     if (this.#cache) return this.#cache;
     try {
-      const raw = await Deno.readTextFile(this.#path);
+      const raw = await readFile(this.#path, "utf8");
       const stored = JSON.parse(raw) as Record<string, unknown>;
       // 1段落1リクエスト化で廃止した batchSizeChars の残骸を読み捨てる。
       delete stored.batchSizeChars;
@@ -81,8 +82,8 @@ export class SettingsStore {
   async update(patch: Partial<Settings>): Promise<Settings> {
     const current = await this.get();
     const next = { ...current, ...patch };
-    await Deno.mkdir(dirname(this.#path), { recursive: true });
-    await Deno.writeTextFile(this.#path, JSON.stringify(next, null, 2));
+    await mkdir(dirname(this.#path), { recursive: true });
+    await writeFile(this.#path, JSON.stringify(next, null, 2));
     this.#cache = next;
     return next;
   }

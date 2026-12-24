@@ -1,4 +1,5 @@
-import { join } from "@std/path";
+import { join } from "node:path";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import * as fontkitModule from "fontkit";
 
 export interface FontTarget {
@@ -45,8 +46,8 @@ export async function isFontInstalled(
   target: FontTarget,
 ): Promise<boolean> {
   try {
-    const stat = await Deno.stat(fontPath(fontsDir, target));
-    return stat.isFile && stat.size > MIN_FILE_SIZE;
+    const info = await stat(fontPath(fontsDir, target));
+    return info.isFile() && info.size > MIN_FILE_SIZE;
   } catch {
     return false;
   }
@@ -77,7 +78,7 @@ async function downloadFont(
       const res = await fetch(ttfUrl);
       if (!res.ok) throw new Error(`download failed ${res.status}: ${ttfUrl}`);
       const bytes = new Uint8Array(await res.arrayBuffer());
-      await Deno.writeFile(fontPath(fontsDir, target), bytes);
+      await writeFile(fontPath(fontsDir, target), bytes);
       return bytes.length;
     } catch (err) {
       lastError = err;
@@ -184,7 +185,7 @@ export async function convertToTrueTypeIfNeeded(
   const path = fontPath(fontsDir, target);
   let bytes: Uint8Array;
   try {
-    bytes = await Deno.readFile(path);
+    bytes = await readFile(path);
   } catch {
     return false;
   }
@@ -195,7 +196,7 @@ export async function convertToTrueTypeIfNeeded(
   if (!check.directory?.tables) {
     throw new Error("converted font is not a valid sfnt");
   }
-  await Deno.writeFile(path, ttf);
+  await writeFile(path, ttf);
   return true;
 }
 
@@ -214,7 +215,7 @@ export interface EnsureFontsResult {
 export async function ensureFonts(
   fontsDir: string,
 ): Promise<EnsureFontsResult> {
-  await Deno.mkdir(fontsDir, { recursive: true });
+  await mkdir(fontsDir, { recursive: true });
   const downloaded: FontTarget[] = [];
   for (const target of FONT_TARGETS) {
     if (await isFontInstalled(fontsDir, target)) continue;

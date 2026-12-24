@@ -1,4 +1,4 @@
-import { join } from "@std/path";
+import { join } from "node:path";
 import { ensureFonts } from "../engine/fonts.ts";
 import { PROJECT_ROOT } from "../engine/settings.ts";
 
@@ -19,6 +19,6 @@ if (import.meta.main) {
     console.error(
       err instanceof Error ? err.message : String(err),
     );
-    Deno.exit(1);
+    process.exit(1);
   }
 }
