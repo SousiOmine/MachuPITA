@@ -17,21 +17,9 @@ const CONTINUATION_START = /^[a-z,;:)\]”’"']/;
 const MIN_HEAD_CHARS = 60;
 const MIN_TAIL_CHARS = 30;
 
-/**
- * ブロック a の直後(次ページ先頭)にブロック b が続く段落かどうかを判定する。
- */
-export function continuesParagraph(a: Block, b: Block): boolean {
+/** 原文の文字面だけを見て、a の文が b へ続くかを判定する。 */
+function textContinues(a: Block, b: Block): boolean {
   if (a.kind !== "body" || b.kind !== "body") return false;
-  if (b.page !== a.page + 1) return false;
-  const size = Math.max(a.fontSize, b.fontSize);
-  if (Math.abs(a.fontSize - b.fontSize) > Math.max(0.8, size * 0.2)) {
-    return false;
-  }
-  // 段(カラム)が違うブロックは続きではない
-  const overlap = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
-  const narrower = Math.min(a.x1 - a.x0, b.x1 - b.x0);
-  if (narrower <= 0 || overlap < narrower * 0.5) return false;
-
   const at = a.originalText.trimEnd();
   const bt = b.originalText.trimStart();
   if (at.length < MIN_HEAD_CHARS || bt.length < MIN_TAIL_CHARS) return false;
@@ -47,7 +35,23 @@ export function continuesParagraph(a: Block, b: Block): boolean {
 }
 
 /**
- * 未翻訳ブロックを、ページをまたいで続く段落ごとの鎖に分ける。
+ * ブロック a の直後(次ページ先頭)にブロック b が続く段落かどうかを判定する。
+ */
+export function continuesParagraph(a: Block, b: Block): boolean {
+  if (b.page !== a.page + 1) return false;
+  const size = Math.max(a.fontSize, b.fontSize);
+  if (Math.abs(a.fontSize - b.fontSize) > Math.max(0.8, size * 0.2)) {
+    return false;
+  }
+  // 段(カラム)が違うブロックは続きではない
+  const overlap = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+  const narrower = Math.min(a.x1 - a.x0, b.x1 - b.x0);
+  if (narrower <= 0 || overlap < narrower * 0.5) return false;
+  return textContinues(a, b);
+}
+
+/**
+ * 未翻訳ブロックを、ページや段をまたいで続く段落ごとの鎖に分ける。
  * 鎖は文書順を保つ。1ブロックだけの鎖はそのまま1要素になる。
  */
 export function buildTranslationChains(blocks: Block[]): Block[][] {
@@ -58,6 +62,39 @@ export function buildTranslationChains(blocks: Block[]): Block[][] {
     if (!firstOnPage.has(block.page)) firstOnPage.set(block.page, block);
     lastOnPage.set(block.page, block);
   }
+  const indexOf = new Map(pending.map((b, i) => [b.id, i]));
+  const sameSize = (a: Block, b: Block) =>
+    Math.abs(a.fontSize - b.fontSize) <= 0.5;
+
+  /** 同じ段の後ろに本文サイズの段落が残っていれば、そのブロックは段末ではない。 */
+  const isColumnTail = (tail: Block): boolean => {
+    for (let i = (indexOf.get(tail.id) ?? 0) + 1; i < pending.length; i++) {
+      const c = pending[i];
+      if (c.page !== tail.page || c.columnIndex !== tail.columnIndex) continue;
+      if (
+        c.kind === "body" && sameSize(tail, c) &&
+        c.originalText.trim().length >= MIN_TAIL_CHARS
+      ) return false;
+    }
+    return true;
+  };
+
+  /** 同じページの次の段の先頭に、文の続きの本文があれば返す。 */
+  const nextInColumn = (tail: Block): Block | undefined => {
+    if (!isColumnTail(tail)) return undefined;
+    for (let i = (indexOf.get(tail.id) ?? 0) + 1; i < pending.length; i++) {
+      const c = pending[i];
+      if (c.page !== tail.page) return undefined;
+      if (c.columnIndex <= tail.columnIndex) continue;
+      if (
+        c.kind !== "body" || !sameSize(tail, c) ||
+        c.originalText.trim().length < MIN_TAIL_CHARS
+      ) continue;
+      return textContinues(tail, c) ? c : undefined;
+    }
+    return undefined;
+  };
+
   const used = new Set<string>();
   const chains: Block[][] = [];
   for (const head of pending) {
@@ -66,11 +103,17 @@ export function buildTranslationChains(blocks: Block[]): Block[][] {
     used.add(head.id);
     let tail = head;
     while (true) {
+      let next: Block | undefined;
       // ページ末のブロックからだけ次ページへつなぐ
-      if (lastOnPage.get(tail.page)?.id !== tail.id) break;
-      const next = firstOnPage.get(tail.page + 1);
+      if (lastOnPage.get(tail.page)?.id === tail.id) {
+        const candidate = firstOnPage.get(tail.page + 1);
+        if (candidate && continuesParagraph(tail, candidate)) {
+          next = candidate;
+        }
+      }
+      // 同じページでは、段末から次の段の先頭へ続く段落をつなぐ
+      if (!next) next = nextInColumn(tail);
       if (!next || used.has(next.id)) break;
-      if (!continuesParagraph(tail, next)) break;
       chain.push(next);
       used.add(next.id);
       tail = next;

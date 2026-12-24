@@ -109,3 +109,44 @@ Deno.test("mergeChainText: 原文を空白で連結する", () => {
   ];
   assertEquals(mergeChainText(chain), "first part (not deliberately).");
 });
+
+Deno.test("buildTranslationChains: 同じページの段末と次段先頭をつなぐ", () => {
+  const a = makeBlock(
+    "a",
+    "We performed our experiments on the standard split of the LJ Speech dataset (a female US English native speaker reading public-domain",
+    3,
+    { columnIndex: 0 },
+  );
+  const b = makeBlock(
+    "b",
+    "texts), training a version of the Matcha-TTS architecture on this data.",
+    3,
+    { columnIndex: 1, x0: 315, x1: 559 },
+  );
+  const chains = buildTranslationChains([a, b]);
+  assertEquals(chains.length, 1);
+  assertEquals(chains[0].map((x) => x.id), ["a", "b"]);
+});
+
+Deno.test("buildTranslationChains: 同じ段に次の本文があれば次段とつながない", () => {
+  const a = makeBlock(
+    "a",
+    "We performed our experiments on the standard split of the LJ Speech dataset (a female US English native speaker reading public-domain",
+    3,
+    { columnIndex: 0 },
+  );
+  const c = makeBlock(
+    "c",
+    "Another paragraph in the same column that is long enough to count as prose.",
+    3,
+    { columnIndex: 0 },
+  );
+  const b = makeBlock(
+    "b",
+    "texts), training a version of the Matcha-TTS architecture on this data.",
+    3,
+    { columnIndex: 1, x0: 315, x1: 559 },
+  );
+  const chains = buildTranslationChains([a, c, b]);
+  assertEquals(chains.length, 3);
+});

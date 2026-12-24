@@ -389,3 +389,56 @@ Deno.test("buildLines は句読点の前に空白を入れない", () => {
   ]);
   assertEquals(lines[0].text, "Calzada and Socoró, J.");
 });
+
+function justifiedLine(
+  text: string,
+  x0: number,
+  baselineY: number,
+  x1: number,
+): LineBox {
+  const fs = 10;
+  return {
+    x0,
+    y0: baselineY - fs * 0.25,
+    x1,
+    y1: baselineY + fs * 0.75,
+    baselineY,
+    text,
+    fontSize: fs,
+    bold: false,
+  };
+}
+
+Deno.test("groupParagraphs は本文の字下げを段落の開始として分ける", () => {
+  // 両端揃えの本文。字下げ行も右端はそろうため、中央揃えと誤判定しない。
+  const lines = groupParagraphs([
+    justifiedLine("previous paragraph last line ends here.", 72, 700, 222),
+    justifiedLine("new paragraph first line ends mid-sentence", 86, 687, 222),
+    justifiedLine("and continues at the left margin to its end.", 72, 674, 222),
+  ], 0);
+  assertEquals(lines.length, 2);
+  assertEquals(lines[1].map((l) => l.text), [
+    "new paragraph first line ends mid-sentence",
+    "and continues at the left margin to its end.",
+  ]);
+});
+
+Deno.test("groupParagraphs は参考文献のぶら下げインデントの折り返しを分けない", () => {
+  const lines = groupParagraphs([
+    justifiedLine("[3] A. Author, “Title of the work", 58, 700, 218),
+    justifiedLine("and more,” in Proc. 2023.", 73, 687, 218),
+    justifiedLine("[4] B. Author, “Another work,” in Proc", 58, 674, 218),
+    justifiedLine("of the conference, 2022, pp. 1-10.", 73, 661, 218),
+  ], 0);
+  assertEquals(lines.length, 2);
+  assertEquals(lines[0].length, 2);
+  assertEquals(lines[1][0].text.startsWith("[4]"), true);
+});
+
+Deno.test("groupParagraphs はイニシャルで終わる文献行の折り返しを分けない", () => {
+  const lines = groupParagraphs([
+    justifiedLine("[17] Y. Ren, Y. Ruan, X. Tan, and T.-Y.", 58, 700, 218),
+    justifiedLine("Liu, “FastSpeech,” in Proc. NeurIPS.", 73, 687, 218),
+  ], 0);
+  assertEquals(lines.length, 1);
+});

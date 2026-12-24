@@ -493,15 +493,30 @@ export function groupParagraphs(
     const centerDelta = Math.abs(
       (prev.x0 + prev.x1) / 2 - (line.x0 + line.x1) / 2,
     );
-    const centeredContinuation = centerDelta < Math.max(prevWidth, lineWidth) *
-        0.05;
+    // 中央揃えの行は左右両端が内側へ寄る。字下げ段落は左端だけが右へ寄り、
+    // 両端揃えの右端は変わらない。右端も内側へ寄る場合だけ中央揃えとみなす。
+    const centeredContinuation = centerDelta <
+        Math.max(prevWidth, lineWidth) * 0.05 &&
+      line.x1 < prev.x1 - fs * 0.65;
     const prevIsBullet = BULLET_RE.test(prev.text.trimStart());
+    // 段落末・文末で終わった行の後だけ、字下げを新しい段落の開始とみなす。
+    // 参考文献のぶら下げインデントの2行目以降も字下げされるため。
+    const prevText = prev.text.trimEnd();
+    const prevEndsSentence = (/[.!?。！？][”’"')\]]*$/.test(prevText) &&
+      // 著者名のイニシャル「T.-Y.」や「et al.」を文末とみなさない
+      !/\b[A-Z]\.$/.test(prevText) && !/\bet al\.$/.test(prevText)) ||
+      headingSized(prev.fontSize);
     // 箇条書きの折り返し行は記号の分だけ右にずれる。字下げ扱いにしない。
     const indentStartsParagraph = !prevIsBullet && !centeredContinuation &&
+      prevEndsSentence &&
       line.x0 - prev.x0 > fs * 0.65 &&
       !(headingSized(prev.fontSize) && headingSized(line.fontSize));
+    // ぶら下げインデントの新しい文献項目は、字下げ行の後に左端へ戻る。
+    // 本文の段落先頭行の次に左端へ戻る行は、その段落の続きなので分けない。
+    const entryLabel = /^\[?\d+[\].)]\s/.test(line.text.trimStart());
     const hangingEntryStarts = current.length >= 2 &&
-      prev.x0 - line.x0 > fs * 0.65;
+      prev.x0 - line.x0 > fs * 0.65 &&
+      (prevEndsSentence || entryLabel);
     const centeredHeadingBeforeBody = prevWidth < lineWidth * 0.6 &&
       line.x0 < prev.x0 - fs * 3;
     // 箇条書きの行は前の項目と融合させない(「…。• 次…」のような潰れを防ぐ)
