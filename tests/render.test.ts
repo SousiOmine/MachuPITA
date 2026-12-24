@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
-import { wrapText } from "../engine/core/render.ts";
+import type { Block } from "../engine/core/types.ts";
+import { computeBottomLimits, wrapText } from "../engine/core/render.ts";
 
 /** 文字幅 = 文字数 × fontSize × factor のモックフォント。 */
 function mockFont(widthFactor = 0.5) {
@@ -38,4 +39,34 @@ Deno.test("wrapText: 改行文字で分割して折り返す", () => {
 
 Deno.test("wrapText: 空文字列は空配列を返す", () => {
   assertEquals(wrapText("", mockFont(), 60, 10), []);
+});
+
+function blockAt(id: string, y0: number, y1: number): Block {
+  return {
+    id,
+    page: 1,
+    columnIndex: 1,
+    x0: 315,
+    x1: 559,
+    y0,
+    y1,
+    text: "",
+    originalText: "text",
+    translation: "訳文",
+    status: "translated",
+    fontSize: 9,
+    bold: false,
+    centered: false,
+    kind: "body",
+  };
+}
+
+Deno.test("computeBottomLimits: わずかに重なる下のブロックの上端で止める", () => {
+  const a = blockAt("a", 584.7, 606.8);
+  const b = blockAt("b", 511.1, 586.58);
+  const c = blockAt("c", 448.6, 512.3);
+  const limits = computeBottomLimits([a, b, c]);
+  // b と a の bbox は 1.9pt 重なるが、b が直下のブロックなので
+  // c の上端ではなく b の上端で止まる。
+  assertEquals(limits.get("a"), 586.58 + 2);
 });

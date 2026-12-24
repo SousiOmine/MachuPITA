@@ -230,9 +230,12 @@ export async function renderTranslatedPdf(
     if (layout.pageNumber > doc.getPageCount()) continue;
     const page = doc.getPage(layout.pageNumber - 1);
     const bottomLimits = computeBottomLimits(layout.blocks);
+    // 隣のブロックの下地(白塗り)が訳文の行末を覆わないよう、下地を全部
+    // 塗ってから訳文を描く。
+    const drawTexts: Array<() => void> = [];
     for (const block of layout.blocks) {
       if (block.status !== "translated" || !block.translation) continue;
-      drawBlock(
+      const drawText = drawBlock(
         page,
         block,
         preserveBullet(block.originalText, block.translation),
@@ -241,7 +244,9 @@ export async function renderTranslatedPdf(
         options,
         bottomLimits.get(block.id),
       );
+      if (drawText) drawTexts.push(drawText);
     }
+    for (const drawText of drawTexts) drawText();
   }
   return new Uint8Array(await doc.save());
 }
@@ -325,14 +330,16 @@ function resolveTextColor(color: Rgb | undefined, background: Rgb): Rgb {
  * 各ブロックの下にある「次のブロックの上端+余白」を返す。訳文が1行に収まらず
  * 縮小が必要なとき、空いている行間にだけ描画領域を広げるために使う。
  */
-function computeBottomLimits(blocks: Block[]): Map<string, number> {
+export function computeBottomLimits(blocks: Block[]): Map<string, number> {
   const limits = new Map<string, number>();
   for (const block of blocks) {
     if (block.status !== "translated") continue;
     let limit = Number.NEGATIVE_INFINITY;
     for (const other of blocks) {
       if (other.id === block.id) continue;
-      if (other.y1 > block.y0 + 1) continue; // block より上(または同一)
+      // 行ボックスの bbox は上下に数pt重なることがある。わずかな重なりは
+      // 「下のブロック」として扱い、その上端までしか領域を広げない。
+      if (other.y1 > block.y0 + Math.max(2, block.fontSize * 0.4)) continue;
       const overlap = Math.min(block.x1, other.x1) -
         Math.max(block.x0, other.x0);
       const narrower = Math.min(
@@ -355,10 +362,10 @@ function drawBlock(
   mask: { r: number; g: number; b: number },
   options: RenderOptions,
   maxBottom?: number,
-): void {
+): (() => void) | undefined {
   const boxW = block.x1 - block.x0;
   const originalH = block.y1 - block.y0;
-  if (boxW <= 1 || originalH <= 1) return;
+  if (boxW <= 1 || originalH <= 1) return undefined;
   // 元テキストの背後の塗り色で塗り直す(スライドの色帯上の白文字など)。
   const background: Rgb = block.backgroundColor ?? mask;
   const textColor = resolveTextColor(block.color, background);
@@ -445,29 +452,31 @@ function drawBlock(
     firstBaseline = topY - fontSize * GLYPH_ASCENT;
   }
 
-  let baseline = firstBaseline;
-  for (const lineText of lines) {
-    const runs = buildRuns(lineText, primary, fallback);
-    let x = block.x0;
-    if (block.centered) {
-      const w = runs.reduce(
-        (a, r) => a + r.font.widthOfTextAtSize(r.text, fontSize),
-        0,
-      );
-      x = block.x0 + Math.max(0, (boxW - w) / 2);
+  return () => {
+    let baseline = firstBaseline;
+    for (const lineText of lines) {
+      const runs = buildRuns(lineText, primary, fallback);
+      let x = block.x0;
+      if (block.centered) {
+        const w = runs.reduce(
+          (a, r) => a + r.font.widthOfTextAtSize(r.text, fontSize),
+          0,
+        );
+        x = block.x0 + Math.max(0, (boxW - w) / 2);
+      }
+      for (const run of runs) {
+        page.drawText(run.text, {
+          x,
+          y: baseline,
+          size: fontSize,
+          font: run.font,
+          color: rgb(textColor.r, textColor.g, textColor.b),
+        });
+        x += run.font.widthOfTextAtSize(run.text, fontSize);
+      }
+      baseline -= lineHeight;
     }
-    for (const run of runs) {
-      page.drawText(run.text, {
-        x,
-        y: baseline,
-        size: fontSize,
-        font: run.font,
-        color: rgb(textColor.r, textColor.g, textColor.b),
-      });
-      x += run.font.widthOfTextAtSize(run.text, fontSize);
-    }
-    baseline -= lineHeight;
-  }
+  };
 }
 
 export async function buildDualPdf(
