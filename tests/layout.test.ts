@@ -268,6 +268,35 @@ test("assembleLine splits grid rows into cells at large gaps", () => {
   assertEquals(cells[2].text, "Niki Parmar");
 });
 
+test("analyzePage merges a prose line split at a wide sentence gap", () => {
+  const page: ExtractedPage = {
+    pageNumber: 1,
+    width: 612,
+    height: 792,
+    items: [
+      item(
+        "First sentence of the paragraph ends with a period and continues on the next line",
+        54,
+        700,
+        10,
+      ),
+      item("expression compared to label-based approaches.", 54, 685, 10),
+      item("But the", 294, 685, 10),
+      item(
+        "widely used utterance level style embedding fail to capture the multi-scale features",
+        54,
+        670,
+        10,
+      ),
+    ],
+  };
+  const layout = analyzePage(page);
+  const texts = layout.blocks.map((b) => b.originalText);
+  assertEquals(texts.includes("But the"), false);
+  const para = texts.find((t) => t.startsWith("First sentence"));
+  assertEquals(Boolean(para?.includes("But the widely used")), true);
+});
+
 test("analyzePage keeps grid cells as separate blocks", () => {
   const page: ExtractedPage = {
     pageNumber: 1,

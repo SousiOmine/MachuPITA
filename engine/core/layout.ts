@@ -820,6 +820,49 @@ export function hasBodyOnBothSides(
   return small >= 6 && small / Math.max(1, large) >= 0.25;
 }
 
+/**
+ * 行内の大きな隙間で分けたセルの境界を、他の行の境界が支える場合だけ残す。
+ *
+ * 両端揃えの本文は文末の空白や数式の前後で隙間が広がるため、セルと
+ * 誤判定して文を分断してしまう。表や著者グリッドでは同じ x の境界が
+ * 複数の行に繰り返すので、繰り返さない境界は行としてつなぎ戻す。
+ */
+function keepSupportedCellSplits(lines: LineBox[]): LineBox[] {
+  const boundaries: { line: number; x: number; fontSize: number }[] = [];
+  lines.forEach((line, li) => {
+    if (!line.cells || line.cells.length < 2) return;
+    for (let k = 0; k + 1 < line.cells.length; k++) {
+      const a = line.cells[k];
+      const b = line.cells[k + 1];
+      boundaries.push({
+        line: li,
+        x: (a.x1 + b.x0) / 2,
+        fontSize: line.fontSize,
+      });
+    }
+  });
+  const supported = new Set<number>();
+  for (const a of boundaries) {
+    for (const b of boundaries) {
+      if (a.line === b.line) continue;
+      const tolerance = Math.max(
+        3,
+        Math.min(a.fontSize, b.fontSize) * 0.35,
+      );
+      if (Math.abs(a.x - b.x) <= tolerance) {
+        supported.add(a.line);
+        supported.add(b.line);
+      }
+    }
+  }
+  return lines.map((line, li) => {
+    if (!line.cells || line.cells.length < 2 || supported.has(li)) {
+      return line;
+    }
+    return { ...line, cells: undefined };
+  });
+}
+
 export function analyzePage(page: ExtractedPage): PageLayout {
   const detailed = buildLinesDetailed(page.items);
   let lines = detailed.map((entry) => entry.line);
@@ -851,6 +894,7 @@ export function analyzePage(page: ExtractedPage): PageLayout {
   if (!gutterColumns) {
     columns = detectColumns(lines, page.width);
   }
+  lines = keepSupportedCellSplits(lines);
   const blocks: Block[] = [];
   const byColumn = new Map<number, LineBox[]>();
   const gridRows = new Map<number, LineBox[]>();
