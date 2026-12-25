@@ -136,9 +136,54 @@ export function sampleTexts(texts: string[], maxTotalChars: number): string[] {
   return out.length > 0 ? out : [texts[0].slice(0, maxTotalChars)];
 }
 
-/** 用語抽出に渡す原文を翻訳対象ブロックから集める。 */
+/** 参考文献リストの1項目(番号付き)かどうか。 */
+const REFERENCE_ENTRY_RE = /^\s*\[\d+\]/;
+
+/**
+ * 用語抽出に渡す原文を翻訳対象ブロックから集める。
+ * 参考文献の項目は論文タイトルを丸ごと用語として拾ってしまうため除外する。
+ * タイトルを用語集に入れると「原文のまま保持」の指示が翻訳の指示と矛盾する。
+ */
 export function collectGlossaryTexts(blocks: Block[]): string[] {
   return blocks
     .map((b) => b.originalText)
-    .filter((t) => t.trim().length >= 8);
+    .filter((t) => t.trim().length >= 8 && !REFERENCE_ENTRY_RE.test(t));
+}
+
+const CJK_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/;
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** 用語がテキストの中に語として現れるかどうか。ハイフン・空白の差は無視する。 */
+export function glossaryTermAppearsIn(source: string, text: string): boolean {
+  const src = source.trim();
+  if (src === "") return false;
+  if (CJK_RE.test(src)) {
+    return text.includes(src) ||
+      text.toLowerCase().includes(src.toLowerCase());
+  }
+  const parts = src.toLowerCase().split(/[\s\-‐‑‒–—_/]+/).filter(
+    (p) => p !== "",
+  );
+  if (parts.length === 0) return false;
+  const last = parts[parts.length - 1];
+  const tail = /[a-z]$/.test(last) ? "s?" : "";
+  const pattern = parts.map(escapeRegExp).join("[\\s\\-‐‑‒–—_]*") + tail;
+  const re = new RegExp(`(?<![a-z0-9])${pattern}(?![a-z0-9])`, "i");
+  return re.test(text);
+}
+
+/**
+ * その段落に現れる用語だけを用語集から取り出す。
+ * 用語集全体を毎回のプロンプトへ埋め込むと、無関係な用語まで適用されて
+ * 訳語が壊れる(例: 表の見出し "test-en" に別の用語 "SeedTTS test-en" が当たる)。
+ */
+export function filterGlossaryForText(
+  entries: GlossaryEntry[],
+  text: string,
+): GlossaryEntry[] {
+  if (entries.length === 0) return entries;
+  return entries.filter((e) => glossaryTermAppearsIn(e.source, text));
 }

@@ -161,11 +161,11 @@ test("PiTranslator: system=役割のみ / user=指示+<target> を送って応�
   const signal = new AbortController().signal;
 
   assertEquals(
-    await translator.translate("Hello [[M0]].", signal),
+    await translator.translate("Hello term [[M0]].", signal),
     "訳文 [[M0]] 付き",
   );
   assertEquals(calls[0].system, buildSystemPrompt());
-  assert(calls[0].user.includes("<target>\nHello [[M0]].\n</target>"));
+  assert(calls[0].user.includes("<target>\nHello term [[M0]].\n</target>"));
   assert(calls[0].user.includes("- term => 訳語"));
   assertEquals(calls[0].temperature, 0.2);
 

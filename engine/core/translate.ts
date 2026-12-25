@@ -14,6 +14,7 @@ import {
 } from "./chain.ts";
 import {
   extractGlossary,
+  filterGlossaryForText,
   formatGlossary,
   type GlossaryCall,
   type GlossaryEntry,
@@ -235,7 +236,7 @@ export class PiTranslator implements Translator, GlossaryCapable {
             content: buildTranslationUserPrompt(
               text,
               this.#targetLanguage,
-              this.#glossary,
+              filterGlossaryForText(this.#glossary, text),
               context,
             ),
             timestamp: Date.now(),

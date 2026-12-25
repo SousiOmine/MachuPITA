@@ -4,6 +4,8 @@ import {
   buildGlossaryUserPrompt,
   collectGlossaryTexts,
   extractGlossary,
+  filterGlossaryForText,
+  glossaryTermAppearsIn,
   mergeGlossary,
   parseGlossaryResponse,
   sampleTexts,
@@ -146,6 +148,38 @@ function makeBlock(id: string, text: string): Block {
     kind: "body",
   };
 }
+
+test("collectGlossaryTexts skips reference-list entries", () => {
+  const texts = collectGlossaryTexts([
+    makeBlock("b1", "We propose a method for multilingual speech synthesis."),
+    makeBlock(
+      "b2",
+      '[1] C. Wang, S. Chen, and F. Wei, "Neural codec language models are zero-shot text to speech synthesizers," CoRR, 2023.',
+    ),
+  ]);
+  assertEquals(texts.length, 1);
+  assertEquals(texts[0].startsWith("We propose"), true);
+});
+
+test("glossaryTermAppearsIn matches whole words and hyphen variants", () => {
+  assertEquals(glossaryTermAppearsIn("flow matching", "Flow-matching models."), true);
+  assertEquals(glossaryTermAppearsIn("flow matching", "Flow matching works."), true);
+  assertEquals(glossaryTermAppearsIn("ES", "test-en"), false);
+  assertEquals(glossaryTermAppearsIn("diffusion model", "diffusion models"), true);
+  assertEquals(glossaryTermAppearsIn("セマンティック", "セマンティックトークン"), true);
+});
+
+test("filterGlossaryForText keeps only terms present in the text", () => {
+  const glossary = [
+    { source: "SeedTTS test-en", target: "SeedTTS test-en" },
+    { source: "text-to-speech", target: "音声合成" },
+    { source: "Zipformer", target: "Zipformer" },
+  ];
+  const kept = filterGlossaryForText(glossary, "test-en");
+  assertEquals(kept.length, 0);
+  const kept2 = filterGlossaryForText(glossary, "Fast text-to-speech with Zipformer.");
+  assertEquals(kept2.map((e) => e.source), ["text-to-speech", "Zipformer"]);
+});
 
 test("collectGlossaryTexts filters short fragments", () => {
   const texts = collectGlossaryTexts([
