@@ -136,18 +136,70 @@ export function sampleTexts(texts: string[], maxTotalChars: number): string[] {
   return out.length > 0 ? out : [texts[0].slice(0, maxTotalChars)];
 }
 
-/** 参考文献リストの1項目(番号付き)かどうか。 */
-const REFERENCE_ENTRY_RE = /^\s*\[\d+\]/;
+/** 参考文献セクションの見出しに使われる語。 */
+const BIBLIOGRAPHY_HEADINGS = new Set([
+  "reference",
+  "references",
+  "references cited",
+  "bibliography",
+  "works cited",
+  "literature cited",
+  "cited works",
+  "参考文献",
+  "引用文献",
+  "參考文獻",
+  "참고문헌",
+  "références",
+  "bibliografía",
+  "referencias",
+  "riferimenti bibliografici",
+  "literaturverzeichnis",
+  "литература",
+]);
+
+/** 見出しの文字列が参考文献セクションの題かどうか。 */
+export function isBibliographyHeading(text: string): boolean {
+  const t = text.trim()
+    .replace(/^[\s\d.)]+/, "")
+    .replace(/[\s:：.]+$/, "")
+    .toLowerCase();
+  return BIBLIOGRAPHY_HEADINGS.has(t);
+}
+
+/** 番号付きの文献項目らしい行か(見出しが取れないPDFの保険)。 */
+const NUMBERED_ENTRY_RE = /^\s*(?:\[\d+\]|\(\d+\))\s*\S/;
+
+export function looksLikeBibliographyEntry(text: string): boolean {
+  const t = text.trim();
+  return NUMBERED_ENTRY_RE.test(t) && t.length >= 12;
+}
 
 /**
  * 用語抽出に渡す原文を翻訳対象ブロックから集める。
  * 参考文献の項目は論文タイトルを丸ごと用語として拾ってしまうため除外する。
  * タイトルを用語集に入れると「原文のまま保持」の指示が翻訳の指示と矛盾する。
+ * 番号の振り方や著者表記は論文ごとに違うので、まずセクション見出しで範囲を
+ * 判定し、見出しが取れない場合は番号付き項目の形で判定する。
  */
 export function collectGlossaryTexts(blocks: Block[]): string[] {
-  return blocks
-    .map((b) => b.originalText)
-    .filter((t) => t.trim().length >= 8 && !REFERENCE_ENTRY_RE.test(t));
+  const texts: string[] = [];
+  let inBibliography = false;
+  for (const block of blocks) {
+    const text = block.originalText;
+    const trimmed = text.trim();
+    if (isBibliographyHeading(trimmed)) {
+      inBibliography = true;
+      continue;
+    }
+    if (block.kind === "heading") {
+      // 参考文献の後に続く付録などは再び用語抽出の対象にする
+      inBibliography = false;
+      continue;
+    }
+    if (inBibliography || looksLikeBibliographyEntry(trimmed)) continue;
+    if (trimmed.length >= 8) texts.push(text);
+  }
+  return texts;
 }
 
 const CJK_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/;
@@ -178,7 +230,8 @@ export function glossaryTermAppearsIn(source: string, text: string): boolean {
 /**
  * その段落に現れる用語だけを用語集から取り出す。
  * 用語集全体を毎回のプロンプトへ埋め込むと、無関係な用語まで適用されて
- * 訳語が壊れる(例: 表の見出し "test-en" に別の用語 "SeedTTS test-en" が当たる)。
+ * 訳語が壊れる(表の見出しのような短い語に、それを含む長い複合語の訳語が
+ * 当たる場合など)。
  */
 export function filterGlossaryForText(
   entries: GlossaryEntry[],

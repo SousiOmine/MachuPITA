@@ -6,6 +6,7 @@ import {
   extractGlossary,
   filterGlossaryForText,
   glossaryTermAppearsIn,
+  isBibliographyHeading,
   mergeGlossary,
   parseGlossaryResponse,
   sampleTexts,
@@ -130,7 +131,7 @@ test("sampleTexts strides evenly when over budget", () => {
   assertEquals(sampleTexts(["abc"], 300), ["abc"]);
 });
 
-function makeBlock(id: string, text: string): Block {
+function makeBlock(id: string, text: string, kind: Block["kind"] = "body"): Block {
   return {
     id,
     page: 1,
@@ -145,7 +146,7 @@ function makeBlock(id: string, text: string): Block {
     fontSize: 11,
     bold: false,
     centered: false,
-    kind: "body",
+    kind,
   };
 }
 
@@ -159,6 +160,30 @@ test("collectGlossaryTexts skips reference-list entries", () => {
   ]);
   assertEquals(texts.length, 1);
   assertEquals(texts[0].startsWith("We propose"), true);
+});
+
+test("collectGlossaryTexts skips everything under a bibliography heading", () => {
+  const texts = collectGlossaryTexts([
+    makeBlock("b1", "We propose a method for multilingual speech synthesis."),
+    makeBlock("h", "7. References", "heading"),
+    makeBlock(
+      "b2",
+      "Smith, J. A transformer approach to speech synthesis. In Proc. ICASSP, 2021.",
+    ),
+    makeBlock("b3", "[12] A numbered entry that does not start a new section."),
+    makeBlock("h2", "Appendix", "heading"),
+    makeBlock("b4", "The appendix describes the hyperparameters used in training."),
+  ]);
+  assertEquals(texts.length, 2);
+  assertEquals(texts[0].startsWith("We propose"), true);
+  assertEquals(texts[1].startsWith("The appendix"), true);
+});
+
+test("isBibliographyHeading matches headings in several languages", () => {
+  assertEquals(isBibliographyHeading("References"), true);
+  assertEquals(isBibliographyHeading("REFERENCES:"), true);
+  assertEquals(isBibliographyHeading("参考文献"), true);
+  assertEquals(isBibliographyHeading("Referenced datasets"), false);
 });
 
 test("glossaryTermAppearsIn matches whole words and hyphen variants", () => {
