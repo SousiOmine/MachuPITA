@@ -849,7 +849,13 @@ function keepSupportedCellSplits(lines: LineBox[]): LineBox[] {
         3,
         Math.min(a.fontSize, b.fontSize) * 0.35,
       );
-      if (Math.abs(a.x - b.x) <= tolerance) {
+      // 図中のラベルなど離れた位置の行と偶然揃っただけの境界を支持と
+      // みなさないよう、近い高さにある行どうしだけを比べる。
+      const maxFont = Math.max(a.fontSize, b.fontSize);
+      const nearby = Math.abs(
+        lines[a.line].baselineY - lines[b.line].baselineY,
+      ) <= maxFont * 12;
+      if (nearby && Math.abs(a.x - b.x) <= tolerance) {
         supported.add(a.line);
         supported.add(b.line);
       }
